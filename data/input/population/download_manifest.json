@@ -1,0 +1,148 @@
+{
+  "url": "https://zenodo.org/records/20292639/files/popsummary_files.tar.gz",
+  "archive_size": 25027460133,
+  "archive_md5_expected": "d6ca03d47767d0e522f3c1647bf7e14e",
+  "archive_md5_verified": false,
+  "members": [
+    {
+      "name": "popsummary_files/gwtc5_updated_default_mmax_mass_TwoPeakBrokenPowerLawSmoothedMassDistribution_redshift_PowerLawRedshift_magnitude_iid_spin_magnitude_gaussian_tilt_iid_spin_orientation_popsummary_result.h5",
+      "local": "bbh_default.h5",
+      "size": 726932232,
+      "sha256": "aa159c4259ccdbb9140d4ab65382095f4744ef42d7531dc727f19e75d19ef048"
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/bbh_m1q_varcut1/bbh_m1q_varcut1_popsummary.h5",
+      "local": "bbh_m1q_pixelpop.h5",
+      "size": 454585608,
+      "sha256": "4fe1e801291e287bdd1fef8e22e204969fbabd80aa58846d8828b72df6e97af4"
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/m1m2_varcut1/m1m2_varcut1_popsummary.h5",
+      "local": "m1m2_pixelpop.h5",
+      "size": 294536872,
+      "sha256": "5bc4f374c427f91794a1f05d8c8159d6555b9e1d8b585d55db4b968d67a83a9e"
+    }
+  ],
+  "all_members": [
+    {
+      "name": "popsummary_files/20april2026_isopeak_iid_variance-cut-1.h5",
+      "size": 848300000
+    },
+    {
+      "name": "popsummary_files/260512_linearChiEffQCorrelation_withSkew_varcut1/popsummary_var_cut_1.0_with2Drates.h5",
+      "size": 1846955840
+    },
+    {
+      "name": "popsummary_files/260512_skewNormalChiEffChiP_varcut1/popsummary_var_cut_1.0_with2Drates.h5",
+      "size": 2848557720
+    },
+    {
+      "name": "popsummary_files/260513_linearChiEffQCorrelation_withBrokenPowerLaw_varcut1/popsummary_var_cut_1.0_with2Drates.h5",
+      "size": 1843516060
+    },
+    {
+      "name": "popsummary_files/260513_linearChiEffZCorrelation_withSkew_varcut1/popsummary_var_cut_1.0_with2Drates.h5",
+      "size": 1439165032
+    },
+    {
+      "name": "popsummary_files/V3/mzCopulaCorrelationModelPopsummary.h5",
+      "size": 253434344
+    },
+    {
+      "name": "popsummary_files/V3/qchieffCopulaCorrelationModelPopsummary.h5",
+      "size": 234907080
+    },
+    {
+      "name": "popsummary_files/V3/zchieffCopulaCorrelationModelPopsummary.h5",
+      "size": 1444472152
+    },
+    {
+      "name": "popsummary_files/Xeff_NU_mfGP_indepB_O4a_ps.h5",
+      "size": 2604920
+    },
+    {
+      "name": "popsummary_files/Xeff_NU_mfGP_indepB_O4b_NewDataApr2026_varpen_goodwf_ps.h5",
+      "size": 2604984
+    },
+    {
+      "name": "popsummary_files/gppop_popsummary_m1m2chi.hdf5",
+      "size": 1231601656
+    },
+    {
+      "name": "popsummary_files/gppop_popsummary_m1m2z.hdf5",
+      "size": 2189511000
+    },
+    {
+      "name": "popsummary_files/gppop_popsummary_m1qchi.hdf5",
+      "size": 7572669296
+    },
+    {
+      "name": "popsummary_files/gwtc5_updated_default_mmax_mass_TwoPeakBrokenPowerLawSmoothedMassDistribution_redshift_PowerLawRedshift_magnitude_iid_spin_magnitude_gaussian_tilt_iid_spin_orientation_popsummary_result.h5",
+      "size": 726932232
+    },
+    {
+      "name": "popsummary_files/gwtc5_updated_default_var_4_mass_TwoPeakBrokenPowerLawSmoothedMassDistribution_redshift_PowerLawRedshift_magnitude_iid_spin_magnitude_gaussian_tilt_iid_spin_orientation_popsummary_result.h5",
+      "size": 770850168
+    },
+    {
+      "name": "popsummary_files/gwtc5_updated_madau_dickinson_mmax_mass_TwoPeakBrokenPowerLawSmoothedMassDistribution_redshift_MadauDickinsonRedshift_magnitude_iid_spin_magnitude_gaussian_tilt_iid_spin_orientation_popsummary_result.h5",
+      "size": 718373648
+    },
+    {
+      "name": "popsummary_files/linear_mass_ratio_no241011_241110_popsummary.h5",
+      "size": 1285862064
+    },
+    {
+      "name": "popsummary_files/linear_mass_ratio_popsummary.h5",
+      "size": 1139062680
+    },
+    {
+      "name": "popsummary_files/linear_redshift_popsummary.h5",
+      "size": 1262222520
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/all_cbc_varcut1/all_cbc_varcut1_popsummary.h5",
+      "size": 195634440
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/at_varcut1/at_varcut1_popsummary.h5",
+      "size": 298252872
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/bbh_m1q_varcut1/bbh_m1q_varcut1_popsummary.h5",
+      "size": 454585608
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/chiq_varcut1/chiq_varcut1_popsummary.h5",
+      "size": 280153528
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/chiq_varcut1_prior/chiq_varcut1_prior_popsummary.h5",
+      "size": 211741320
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/chiz_varcut1/chiz_varcut1_popsummary.h5",
+      "size": 277995824
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/chiz_varcut1_prior/chiz_varcut1_prior_popsummary.h5",
+      "size": 210118368
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/effective_spins_varcut1/effective_spins_varcut1_popsummary.h5",
+      "size": 279463104
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/m1chieff_varcut1/m1chieff_varcut1_popsummary.h5",
+      "size": 279062132
+    },
+    {
+      "name": "popsummary_files/may26_datarelease/m1m2_varcut1/m1m2_varcut1_popsummary.h5",
+      "size": 294536872
+    }
+  ],
+  "compressed_prefix_bytes": 16543059146,
+  "compressed_prefix_md5": "62dd78c60a90e534c0e9dd1212ecbb0f",
+  "integrity_note": "Exact HTTP ranges validated; individual extracted files SHA256 recorded. Full archive MD5 not checked because download stopped after selected members.",
+  "complete": true
+}

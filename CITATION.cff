@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: "Please cite the paper below, report the cloud-capture version and credit the datasets used."
+abstract: >-
+  Python tools and notebooks for black hole capture in galactic nuclei.
+  The release combines two-level cloud evolution, encounter responses
+  and gravitational-wave detection rates for the O4 observing run.
+keywords:
+  - black holes
+  - superradiance
+  - gravitational waves
+  - ultralight scalars
+type: software
+license: MIT
+title: cloud-capture
+version: 0.1.0
+authors:
+  - family-names: Lenoci
+    given-names: Alessandro
+repository-code: "https://github.com/edinorog2196/cloud-capture"
+url: "https://github.com/edinorog2196/cloud-capture"
+preferred-citation:
+  type: article
+  title: "Constraining Ultralight Scalars with Black Hole Binary Mergers in Galactic Nuclei"
+  authors:
+    - family-names: Khalaf
+      given-names: Majed
+    - family-names: Kuflik
+      given-names: Eric
+    - family-names: Lenoci
+      given-names: Alessandro
+    - family-names: Stone
+      given-names: Nicholas Chamberlain
+    - family-names: Telem
+      given-names: Ofri
+  year: 2026
+  doi: "10.48550/arXiv.2609.12052"
+  url: "https://arxiv.org/abs/2609.12052"

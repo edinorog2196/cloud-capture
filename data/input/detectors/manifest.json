@@ -1,0 +1,26 @@
+[
+  {
+    "file": "dL2_tabulation_Mtot_8_400.npz",
+    "sha256": "4648db376ae24f0752e7022ed44a5235c398d537794b59933cf027333930c821"
+  },
+  {
+    "file": "dL2_tabulation_Mtot_8_400_e0_0.999.npz",
+    "sha256": "e02b910ea20334535a797432cd937dc8486b2a33400d7419c41ad31be09d89aa"
+  },
+  {
+    "file": "Vdet_cosmo_tabulation_Msrc_8_250_Mz_400.npz",
+    "sha256": "6bf416daea1430f56ac96adf5ada8110c6b2a222d7734eb9d246acb85b3b6b45"
+  },
+  {
+    "file": "dL2_tabulation_Mtot_8_400_e0_0.9.npz",
+    "sha256": "63f7950b86a2165f23a396a51f3447d8ad1bdac327fd507a0edd476eb3e4b5ea"
+  },
+  {
+    "file": "Vdet_cosmo_tabulation_Msrc_8_250_Mz_400_e0_0.999.npz",
+    "sha256": "68a65e5f7b2f60595ac8172d19548a88b83c0b39440d31bde204d789c02a8a30"
+  },
+  {
+    "file": "Vdet_cosmo_tabulation_Msrc_8_250_Mz_400_e0_0.9.npz",
+    "sha256": "754153e4276b823046af16bc3b35b399260f3b8459386c990c56db0056d75236"
+  }
+]

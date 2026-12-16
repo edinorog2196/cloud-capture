@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cloud-capture"
+version = "0.1.0"
+description = "Black-hole gravitational-wave capture with superradiant boson clouds"
+readme = "README.md"
+authors = [{name = "Alessandro Lenoci"}]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[project.urls]
+Repository = "https://github.com/edinorog2196/cloud-capture"
+Paper = "https://arxiv.org/abs/2609.12052"
+
+[tool.setuptools]
+packages = ["cloud_capture", "cloud_capture.encounter_api"]
+py-modules = []
+
+[tool.setuptools.package-dir]
+cloud_capture = "scripts"
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts", "tests"]
+markers = [
+    "slow: expensive compiled integration check (opt in with --with-slow)",
+    "requires_data: needs installed scientific input tables (opt in with --with-data)",
+]

@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "release": {
+    "tag": "v0.1.0"
+  },
+  "bundles": [
+    {
+      "version": "v0.1.0",
+      "group": "rates",
+      "filename": "cloud-capture-inputs-v0.1.0-rates.zip",
+      "size": 1935448,
+      "sha256": "3d6930a714e99e37b4294ca86b3e4b2c88eee517ba11af3001c1f1afeb61064d",
+      "entries": 9
+    },
+    {
+      "version": "v0.1.0",
+      "group": "comparison",
+      "filename": "cloud-capture-inputs-v0.1.0-comparison.zip",
+      "size": 792276757,
+      "sha256": "ca1a6914cb1ac1e3ad938df4fb0b56a47b3a130ddaa6bb43c01ac94027ad8289",
+      "entries": 100
+    },
+    {
+      "version": "v0.1.0",
+      "group": "posterior",
+      "filename": "cloud-capture-inputs-v0.1.0-posterior.zip",
+      "size": 1181519060,
+      "sha256": "e8c40489b616d730089a67b2960748ce49c2893c04e9a06ac160da4186cd4910",
+      "entries": 2
+    }
+  ]
+}
