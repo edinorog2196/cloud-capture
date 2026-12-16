@@ -133,7 +133,8 @@ jupyter lab examples
    only the angular/mass-ratio coverage is reduced to one case.
 2. [**Rates and exclusions**](examples/02_rates_and_exclusions.ipynb): compute
    100 cloud points (10 μ × 10 f) plus a GW-only reference, using 20,000 draws per
-   point. Pack the summary, plot 68% posterior-rate bounds and inspect weighted event samples using installed inputs.
+   point. Pack the summary, plot one-sided 90% posterior upper limits on detection
+   rates and inspect weighted event samples using the installed inputs.
 
 Both reuse the main code and `style.py` LaTeX styling, and write
 only to `data/output/examples/` and `figures/examples/`. These small calculations

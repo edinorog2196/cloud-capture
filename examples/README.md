@@ -31,8 +31,10 @@ library.
 The rate example scans μ=2e-14–3e-13 eV and f=1e15–1e19 GeV on a 10×10 grid.
 It uses 20,000 draws per point, 20 batches and four velocity nodes per
 subinterval, with beta=1, the selected cloud model and the Rasskazov population. It applies
-xi=7.5 in the calculation and no extra plot multiplier. `LEVEL` selects 0.68
-(default) or 0.90. Timings and fallback draw/rate fractions are printed.
+xi=7.5 in the calculation and no extra plot multiplier. Both plots use one-sided
+90% posterior upper limits by default, matching the paper. Set `LEVEL = 0.68`
+to compare against the 68% limits using the same saved summary.
+Timings and fallback draw/rate fractions are printed.
 The first run includes Numba compilation; hardware and compilation caches affect timing.
 These settings demonstrate the workflow; scientific results need convergence checks.
 
@@ -51,9 +53,9 @@ Example 01 writes `figures/examples/encounter_kernel.pdf` and
 resumes compatible transfer checkpoints; use a new `RESULTS` directory when
 changing its configuration.
 
-The exclusion example compares model rates with 68% or 90% observed-rate
-posterior quantiles. It is a conditional consistency test, not a full posterior
-exclusion probability for the cloud model. Total and eccentric rates are shown
+The exclusion example tests whether model rates are consistent with the
+observed-rate limits. It does not assign a posterior exclusion probability
+to the cloud model. Total and eccentric rates are shown
 as references. The paper workflows remain in [rate_analysis](../notebooks/rate_analysis.ipynb)
 and [plot_transfer_results](../notebooks/plot_transfer_results.ipynb).
 
