@@ -1,4 +1,4 @@
-# cloud-capture
+# ![cloud-capture](docs/title.svg)
 
 How do superradiant boson clouds change the rate at which black holes
 capture one another in galactic nuclei? This repository contains the code

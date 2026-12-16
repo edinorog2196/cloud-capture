@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 400" width="1320" height="400" role="img" aria-labelledby="title desc">
+  <title id="title">cloud-capture</title>
+  <desc id="desc">ASCII lettering beside a black hole with a tilted, glowing accretion disk.</desc>
+  <defs>
+    <radialGradient id="space" cx="74%" cy="50%" r="52%">
+      <stop stop-color="#192840"/>
+      <stop offset="1" stop-color="#080f1d"/>
+    </radialGradient>
+    <linearGradient id="accretion" gradientUnits="userSpaceOnUse" x1="630" x2="1310">
+      <stop stop-color="#c4694d"/>
+      <stop offset=".38" stop-color="#fff1b9"/>
+      <stop offset=".62" stop-color="#ffb054"/>
+      <stop offset="1" stop-color="#b55038"/>
+    </linearGradient>
+    <linearGradient id="cyan" gradientUnits="userSpaceOnUse" x1="50" x2="730">
+      <stop stop-color="#64eadb"/>
+      <stop offset="1" stop-color="#74baff"/>
+    </linearGradient>
+  </defs>
+  <rect width="1320" height="400" rx="20" fill="url(#space)"/>
+  <circle cx="995" cy="200" r="96" fill="#030711"/>
+  <g font-family="Menlo, Consolas, 'Liberation Mono', monospace" font-weight="bold" font-size="16.6" xml:space="preserve" style="white-space:pre">
+    <g fill="#88aecf">
+      <text x="740" y="14" textLength="10" lengthAdjust="spacingAndGlyphs">.</text>
+      <text x="40" y="30" textLength="1250" lengthAdjust="spacingAndGlyphs">.                                               +              :         :           *                :                   * *</text>
+      <text x="110" y="46" textLength="990" lengthAdjust="spacingAndGlyphs">+          . *                                                                      :             .</text>
+      <text x="900" y="62" textLength="240" lengthAdjust="spacingAndGlyphs">*                      .</text>
+      <text x="850" y="78" textLength="340" lengthAdjust="spacingAndGlyphs">.                      .         :</text>
+      <text x="690" y="94" textLength="440" lengthAdjust="spacingAndGlyphs">.                                        . .</text>
+      <text x="670" y="110" textLength="100" lengthAdjust="spacingAndGlyphs">.        .</text>
+      <text x="660" y="126" textLength="650" lengthAdjust="spacingAndGlyphs">:            .   :                               .              :</text>
+      <text x="1140" y="142" textLength="80" lengthAdjust="spacingAndGlyphs">: +    .</text>
+      <text x="1210" y="158" textLength="50" lengthAdjust="spacingAndGlyphs">.   :</text>
+      <text x="1170" y="174" textLength="50" lengthAdjust="spacingAndGlyphs">*   .</text>
+      <text x="730" y="190" textLength="560" lengthAdjust="spacingAndGlyphs">*                                                      .</text>
+      <text x="1160" y="206" textLength="10" lengthAdjust="spacingAndGlyphs">:</text>
+      <text x="1240" y="238" textLength="70" lengthAdjust="spacingAndGlyphs">.     .</text>
+      <text x="780" y="270" textLength="10" lengthAdjust="spacingAndGlyphs">*</text>
+      <text x="820" y="302" textLength="10" lengthAdjust="spacingAndGlyphs">:</text>
+      <text x="810" y="318" textLength="490" lengthAdjust="spacingAndGlyphs">*                                               .</text>
+      <text x="780" y="334" textLength="490" lengthAdjust="spacingAndGlyphs">.                                               :</text>
+      <text x="810" y="350" textLength="70" lengthAdjust="spacingAndGlyphs">*   . .</text>
+      <text x="150" y="366" textLength="590" lengthAdjust="spacingAndGlyphs">.                                                         *</text>
+      <text x="30" y="382" textLength="1160" lengthAdjust="spacingAndGlyphs">:                                     *        :       .         :                                 .    .          :</text>
+      <text x="920" y="398" textLength="370" lengthAdjust="spacingAndGlyphs">:                       +   .       :</text>
+    </g>
+    <g fill="#ac7d69">
+      <text x="950" y="46" textLength="70" lengthAdjust="spacingAndGlyphs">:     +</text>
+      <text x="940" y="62" textLength="130" lengthAdjust="spacingAndGlyphs">:           :</text>
+      <text x="900" y="78" textLength="170" lengthAdjust="spacingAndGlyphs">:.. .  .+:.  +. +</text>
+      <text x="880" y="94" textLength="210" lengthAdjust="spacingAndGlyphs">:   :..        +.:: .</text>
+      <text x="890" y="110" textLength="200" lengthAdjust="spacingAndGlyphs">+ ..               :</text>
+      <text x="900" y="126" textLength="210" lengthAdjust="spacingAndGlyphs">:                 : .</text>
+      <text x="1100" y="142" textLength="30" lengthAdjust="spacingAndGlyphs">.:.</text>
+      <text x="1100" y="158" textLength="40" lengthAdjust="spacingAndGlyphs">.. .</text>
+      <text x="1120" y="174" textLength="30" lengthAdjust="spacingAndGlyphs">. :</text>
+      <text x="1150" y="206" textLength="10" lengthAdjust="spacingAndGlyphs">.</text>
+      <text x="850" y="238" textLength="10" lengthAdjust="spacingAndGlyphs">+</text>
+      <text x="860" y="254" textLength="30" lengthAdjust="spacingAndGlyphs">...</text>
+      <text x="870" y="302" textLength="240" lengthAdjust="spacingAndGlyphs">.:..+                . :</text>
+      <text x="890" y="318" textLength="180" lengthAdjust="spacingAndGlyphs">:  ++.        : ++</text>
+      <text x="930" y="334" textLength="160" lengthAdjust="spacingAndGlyphs">.+ . . . .:  : .</text>
+      <text x="910" y="350" textLength="170" lengthAdjust="spacingAndGlyphs">.  . +: : :     :</text>
+      <text x="1000" y="366" textLength="10" lengthAdjust="spacingAndGlyphs">+</text>
+    </g>
+    <g fill="#ff9e55">
+      <text x="970" y="78" textLength="60" lengthAdjust="spacingAndGlyphs">......</text>
+      <text x="930" y="94" textLength="130" lengthAdjust="spacingAndGlyphs">..:::+:::::..</text>
+      <text x="910" y="110" textLength="180" lengthAdjust="spacingAndGlyphs">.::+%%%    %%+::..</text>
+      <text x="890" y="126" textLength="210" lengthAdjust="spacingAndGlyphs">.::%%           %%::.</text>
+      <text x="1070" y="142" textLength="40" lengthAdjust="spacingAndGlyphs">%+:.</text>
+      <text x="1080" y="158" textLength="40" lengthAdjust="spacingAndGlyphs">%::.</text>
+      <text x="1090" y="174" textLength="30" lengthAdjust="spacingAndGlyphs">%:.</text>
+      <text x="1100" y="190" textLength="30" lengthAdjust="spacingAndGlyphs">+..</text>
+      <text x="1090" y="206" textLength="10" lengthAdjust="spacingAndGlyphs">%</text>
+      <text x="870" y="254" textLength="40" lengthAdjust="spacingAndGlyphs">.::%</text>
+      <text x="880" y="270" textLength="40" lengthAdjust="spacingAndGlyphs">.:+%</text>
+      <text x="890" y="286" textLength="50" lengthAdjust="spacingAndGlyphs">.::+%</text>
+      <text x="900" y="302" textLength="190" lengthAdjust="spacingAndGlyphs">..::+%%    %%%+::..</text>
+      <text x="920" y="318" textLength="150" lengthAdjust="spacingAndGlyphs">...:::::::::...</text>
+      <text x="960" y="334" textLength="70" lengthAdjust="spacingAndGlyphs">.......</text>
+    </g>
+    <g fill="#fff1c4">
+      <text x="980" y="110" textLength="40" lengthAdjust="spacingAndGlyphs">@@@@</text>
+      <text x="940" y="126" textLength="110" lengthAdjust="spacingAndGlyphs">@@       @@</text>
+      <text x="920" y="142" textLength="150" lengthAdjust="spacingAndGlyphs">@             @</text>
+      <text x="910" y="158" textLength="170" lengthAdjust="spacingAndGlyphs">@               @</text>
+      <text x="900" y="174" textLength="190" lengthAdjust="spacingAndGlyphs">@                 @</text>
+      <text x="900" y="190" textLength="190" lengthAdjust="spacingAndGlyphs">@                 @</text>
+      <text x="1080" y="206" textLength="10" lengthAdjust="spacingAndGlyphs">@</text>
+      <text x="1080" y="222" textLength="10" lengthAdjust="spacingAndGlyphs">@</text>
+      <text x="920" y="270" textLength="10" lengthAdjust="spacingAndGlyphs">@</text>
+      <text x="940" y="286" textLength="20" lengthAdjust="spacingAndGlyphs">@@</text>
+      <text x="970" y="302" textLength="40" lengthAdjust="spacingAndGlyphs">@@@@</text>
+    </g>
+    <g fill="url(#accretion)">
+      <text x="700" y="142" textLength="220" lengthAdjust="spacingAndGlyphs">:~-=:~~~~~-~~~:::.....</text>
+      <text x="720" y="158" textLength="190" lengthAdjust="spacingAndGlyphs">-=+*%@@@@@#%****++=</text>
+      <text x="740" y="174" textLength="160" lengthAdjust="spacingAndGlyphs">.+*%@@@@@@@@@+==</text>
+      <text x="770" y="190" textLength="330" lengthAdjust="spacingAndGlyphs">.:=+#@@@@@@@@                   .</text>
+      <text x="800" y="206" textLength="340" lengthAdjust="spacingAndGlyphs">.:~=*+*+@@@@@@@@@             ~:..</text>
+      <text x="830" y="222" textLength="340" lengthAdjust="spacingAndGlyphs">..:-=++==--@@@@@@@@@      +**++-:.</text>
+      <text x="860" y="238" textLength="340" lengthAdjust="spacingAndGlyphs">....~===+==-:.@@@@@@@@@@@@*#%#*=~:</text>
+      <text x="910" y="254" textLength="320" lengthAdjust="spacingAndGlyphs">....:--======--~@@@@@@@@@@@%*=~:</text>
+      <text x="960" y="270" textLength="300" lengthAdjust="spacingAndGlyphs">......~====+=+++*@@@@@@@@@#*..</text>
+      <text x="1030" y="286" textLength="260" lengthAdjust="spacingAndGlyphs">.....::~~-===++*@@%#*+==~:</text>
+      <text x="1110" y="302" textLength="130" lengthAdjust="spacingAndGlyphs">.............</text>
+    </g>
+    <g fill="#f1f9ff">
+      <text x="70" y="78" textLength="440" lengthAdjust="spacingAndGlyphs">######  ##          ####    ##    ##  ######</text>
+      <text x="60" y="94" textLength="460" lengthAdjust="spacingAndGlyphs">@@@@@@@  @@         @@@@@@   @@    @@  @@@@@@@</text>
+      <text x="50" y="110" textLength="480" lengthAdjust="spacingAndGlyphs">@@        @@        @@    @@  @@    @@  @@    @@</text>
+      <text x="50" y="126" textLength="570" lengthAdjust="spacingAndGlyphs">@@        @@        @@    @@  @@    @@  @@    @@   @@@@@@</text>
+      <text x="50" y="142" textLength="570" lengthAdjust="spacingAndGlyphs">@@        @@        @@    @@  @@    @@  @@    @@   @@@@@@</text>
+      <text x="60" y="158" textLength="460" lengthAdjust="spacingAndGlyphs">@@@@@@@  @@@@@@@@   @@@@@@    @@@@@@   @@@@@@@</text>
+      <text x="70" y="174" textLength="440" lengthAdjust="spacingAndGlyphs">%%%%%%  %%%%%%%%    %%%%      %%%%    %%%%%%</text>
+    </g>
+    <g fill="url(#cyan)">
+      <text x="70" y="222" textLength="660" lengthAdjust="spacingAndGlyphs">######    ####    #######   ########  ##    ##  #######   ########</text>
+      <text x="60" y="238" textLength="670" lengthAdjust="spacingAndGlyphs">@@@@@@@   @@@@@@   @@@@@@@@  @@@@@@@@  @@    @@  @@@@@@@@  @@@@@@@@</text>
+      <text x="50" y="254" textLength="620" lengthAdjust="spacingAndGlyphs">@@        @@    @@  @@    @@     @@     @@    @@  @@    @@  @@</text>
+      <text x="50" y="270" textLength="670" lengthAdjust="spacingAndGlyphs">@@        @@@@@@@@  @@@@@@@@     @@     @@    @@  @@@@@@@@  @@@@@@@</text>
+      <text x="50" y="286" textLength="620" lengthAdjust="spacingAndGlyphs">@@        @@@@@@@@  @@@@@@@      @@     @@    @@  @@@@@@    @@</text>
+      <text x="60" y="302" textLength="670" lengthAdjust="spacingAndGlyphs">@@@@@@@  @@    @@  @@           @@      @@@@@@   @@   @@   @@@@@@@@</text>
+      <text x="70" y="318" textLength="660" lengthAdjust="spacingAndGlyphs">%%%%%%  %%    %%  %%           %%       %%%%    %%    %%  %%%%%%%%</text>
+    </g>
+  </g>
+</svg>

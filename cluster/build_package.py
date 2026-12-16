@@ -44,7 +44,7 @@ RELEASE_FILES = {
     ),
     'docs': (
         'data.md', 'model.md', 'cloud_evolution_limitations.md', 'notebooks.md',
-        'paper_figures.md',
+        'paper_figures.md', 'title.svg',
     ),
     'data/production': (
         'rates.sha256', 'cloud.sha256', 'responses.sha256',

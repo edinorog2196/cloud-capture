@@ -13,7 +13,7 @@
   },
   {
     "path": "README.md",
-    "source_sha256": "c67d00095f4ca161a13caf503c1fe4a6109eb20365aac7e25802ddd5649b08b6"
+    "source_sha256": "4f2506d5141170939a22b2de5198f064cd364379e8d19691b50cf0c6e467e8e3"
   },
   {
     "path": "cluster/README.md",
@@ -21,7 +21,7 @@
   },
   {
     "path": "cluster/build_package.py",
-    "source_sha256": "129c31d5d81e5c5ef40c0d76a6d5cd31a7e1aae9d1ca3dfbeaf61cc345e542b6"
+    "source_sha256": "a289f3496257b9d01a0e7ffe9d27e378b2953660890153ffbd5ccc6076d935fc"
   },
   {
     "path": "cluster/launch_balanced_cloud_grid.sh",
@@ -126,6 +126,10 @@
   {
     "path": "docs/paper_figures.md",
     "source_sha256": "0ea6e872e1d8687fbbbaba1260867053a3705bf1bb1a166b050218f262353d2d"
+  },
+  {
+    "path": "docs/title.svg",
+    "source_sha256": "435f5c6a029e28501fbc955f3679306f818d8044030ff4db3a2239dabc3dc5bd"
   },
   {
     "path": "examples/01_encounter_kernels.ipynb",
@@ -573,6 +577,6 @@
   },
   {
     "path": "tools/source_manifest.py",
-    "source_sha256": "441496d4bbc99d1a29a025f0ea27db4dd2204f079a4d8c0c6dd4a01e3a951f09"
+    "source_sha256": "4e1567d3d9e91d333263270c2dc9a2ffd5feb87c7f6f1d8c69dd8390932d861d"
   }
 ]

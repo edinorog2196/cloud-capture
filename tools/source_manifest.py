@@ -13,7 +13,7 @@ PATTERNS = (
     "requirements*.txt", "requirements*.lock",
     "scripts/**/*.py", "tools/*.py", "tests/**/*.py",
     "cluster/*.slurm", "cluster/*.sh", "cluster/*.py", "cluster/local.env.example",
-    "cluster/README.md", "docs/*.md", "examples/README.md",
+    "cluster/README.md", "docs/*.md", "docs/title.svg", "examples/README.md",
     "notebooks/*.ipynb", "examples/*.ipynb",
     "data/input/manifest.json", "data/input/bundles.json", "data/input/detectors/manifest.json",
     "data/input/population/*.json",
