@@ -5,6 +5,27 @@ capture one another in galactic nuclei? This repository contains the code
 and notebooks for [Khalaf et al. (2026)](https://arxiv.org/abs/2609.12052),
 from individual encounters to predicted gravitational-wave detection rates.
 
+## Citation
+
+If you use this code in your research, please cite [our paper](https://arxiv.org/abs/2609.12052).
+
+```bibtex
+@article{Khalaf:2026jap,
+    author = "Khalaf, Majed and Kuflik, Eric and Lenoci, Alessandro and
+              Stone, Nicholas Chamberlain and Telem, Ofri",
+    title = "{Constraining Ultralight Scalars with Black Hole Binary
+              Mergers in Galactic Nuclei}",
+    eprint = "2609.12052",
+    archivePrefix = "arXiv",
+    primaryClass = "gr-qc",
+    month = "9",
+    year = "2026"
+}
+```
+
+Please record the [software version](CITATION.cff) and cite the
+[upstream data](docs/data.md#sources-and-redistribution) you use.
+
 ## Where to start
 
 | Goal | First step |
@@ -154,15 +175,6 @@ Tests do not submit jobs or regenerate production tables.
 To redo the paper, start with the [figure inventory](docs/paper_figures.md).
 Data paths are relative to this checkout; a standalone wheel with bundled data
 is not currently supported.
-
-## Citation
-
-If you use this code in research, please cite Majed Khalaf, Eric Kuflik,
-Alessandro Lenoci, Nicholas Chamberlain Stone and Ofri Telem,
-*Constraining Ultralight Scalars with Black Hole Binary Mergers in Galactic Nuclei*
-([arXiv:2609.12052](https://arxiv.org/abs/2609.12052), 2026).
-Please record the [software version](CITATION.cff) and cite the
-[upstream data](docs/data.md#sources-and-redistribution) you use.
 
 ## License
 
