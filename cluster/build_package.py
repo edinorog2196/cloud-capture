@@ -27,7 +27,7 @@ RELEASE_FILES = {
         'cross_section.py', 'data_io.py', 'detection_scan_summary.py', 'detector_tables_scipy.py',
         'download_population.py', 'encounter_analysis.py', 'fast_rates.py', 'generate_S.py',
         'generate_enhancement.py', 'gn_model.py', 'gn_population.py', 'lvk_rates.py',
-        'plot_fonts.py', 'plot_rates.py', 'rasskazov_reference.py', 'rate_inputs.py',
+        'plot_fonts.py', 'plot_rates.py', 'qc_auger.py', 'rasskazov_reference.py', 'rate_inputs.py',
         'rate_numerics.py', 'rate_population.py', 'rate_results.py', 'run_detection_rate_task.py',
         'sample_plots.py', 'style.py',
     ),
@@ -55,18 +55,22 @@ RESPONSE_MANIFEST_SHA256 = '799968ec698491ebc0e7021f51ab68d5a133b9b2ab6e56a61a58
 
 
 def _input_blobs():
-    """Select checksummed O4, detector, spin and encounter inputs for this release."""
+    """Select checksummed Auger, O4, detector, spin and encounter inputs for this release."""
     manifest = Path('data/input/manifest.json')
     detector_manifest = Path('data/input/detectors/manifest.json')
     validated = {path: (ROOT/path).read_bytes() for path in (manifest, detector_manifest)}
+    channels = Path('data/input/cloud/qc_auger_channels_v8.pkl')
     for entry in json.loads(validated[manifest]):
         path = Path(entry['path'])
-        if entry['group'] != 'rates':
-            continue
-        if len(path.parts) < 4 or path.parts[2] not in ('observations', 'detectors'):
+        if not (entry['group'] == 'evolution' and path == channels) and not (
+                entry['group'] == 'rates' and len(path.parts) >= 4
+                and path.parts[2] in ('observations', 'detectors')):
             continue
         if path.is_absolute() or '..' in path.parts or path.parts[:2] != ('data','input'):
             raise ValueError(f'Invalid input path {path}')
+        if path == channels and not (ROOT / path).exists():
+            print(f'No {channels}. Package supports legacy evolution and rates from existing grids only.')
+            continue
         blob = (ROOT / path).read_bytes()
         if len(blob) != entry['size'] or sha256(blob).hexdigest() != entry['sha256']:
             raise ValueError(f'Input checksum mismatch for {path}')

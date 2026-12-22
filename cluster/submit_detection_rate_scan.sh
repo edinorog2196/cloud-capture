@@ -11,7 +11,7 @@
 #   f, mu    = the same 64 x 64 grids used before
 #
 # Usage on the cluster:
-#   export QC_REBUILD_MODEL=legacy  # default
+#   export QC_REBUILD_MODEL=legacy  # or corrected
 #   ./submit_detection_rate_scan.sh
 #
 # Useful overrides:
@@ -35,27 +35,33 @@ PYTHON="${PYTHON:-$PROJECT/.venv/bin/python}"
 source "$launcher_dir/rate_inputs.sh"
 select_rate_inputs
 # Four arrays with 16 simultaneous four-CPU workers each allow 256 CPUs.
+# Keep the smaller throttle for corrected grids. Preparation on either
+# rebuilt grid keeps its original reservation.
 cpus_per_worker="${SBATCH_CPUS_PER_TASK:-4}"
 prepare_mem="${RATE_WORKER_MEM:-32G}"
 worker_mem="$prepare_mem"
-ARRAY_CONCURRENCY="${ARRAY_CONCURRENCY:-16}"
-if [[ "$QC_REBUILD_MODEL" == legacy ]]; then
-    worker_mem="${RATE_WORKER_MEM:-30G}"
-    # A queued continuation inherits the original environment. Read this
-    # optional per-grid value at submission time, without sourcing code.
-    mem_file="$GRID_ROOT/legacy_rate_worker_mem"
-    if [[ -e "$mem_file" ]]; then
-        [[ -f "$mem_file" && -r "$mem_file" ]] || { echo "Cannot read $mem_file" >&2; exit 2; }
-        worker_mem=$(<"$mem_file")
-        if [[ ! "$worker_mem" =~ ^[1-9][0-9]*G$ ]]; then
-            echo "Expected one memory request such as 30G in $mem_file" >&2
-            exit 2
-        fi
-        echo "Using legacy worker memory from $mem_file"
-    fi
+if [[ "$QC_REBUILD_MODEL" == corrected ]]; then
+    ARRAY_CONCURRENCY="${ARRAY_CONCURRENCY:-8}"
 else
-    prepare_mem="${RATE_WORKER_MEM:-8G}"
-    worker_mem="$prepare_mem"
+    ARRAY_CONCURRENCY="${ARRAY_CONCURRENCY:-16}"
+    if [[ "$QC_REBUILD_MODEL" == legacy ]]; then
+        worker_mem="${RATE_WORKER_MEM:-30G}"
+        # A queued continuation inherits the original environment. Read this
+        # optional per-grid value at submission time, without sourcing code.
+        mem_file="$GRID_ROOT/legacy_rate_worker_mem"
+        if [[ -e "$mem_file" ]]; then
+            [[ -f "$mem_file" && -r "$mem_file" ]] || { echo "Cannot read $mem_file" >&2; exit 2; }
+            worker_mem=$(<"$mem_file")
+            if [[ ! "$worker_mem" =~ ^[1-9][0-9]*G$ ]]; then
+                echo "Expected one memory request such as 30G in $mem_file" >&2
+                exit 2
+            fi
+            echo "Using legacy worker memory from $mem_file"
+        fi
+    else
+        prepare_mem="${RATE_WORKER_MEM:-8G}"
+        worker_mem="$prepare_mem"
+    fi
 fi
 N_SAMPLES="${N_SAMPLES:-1000000}"
 N_BATCHES="${N_BATCHES:-20}"

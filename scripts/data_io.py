@@ -1673,7 +1673,9 @@ def _selected_inputs(root, group, qc):
     if qc not in {"production", "original"}:
         raise ValueError(f"Unknown input selection: {qc}")
     entries = json.loads((root / "data/input/manifest.json").read_text())
-    selected = [e for e in entries if group == "all" or e["group"] == group]
+    # The optional v8 cache is separate from the published base input bundle.
+    selected = [e for e in entries if e["group"] == group
+                or (group == "all" and e["group"] != "evolution")]
     if qc == "original":
         return selected
     return [e for e in selected if e["path"] != "data/input/cloud/qc_table_alpha_f_chi.npz"
@@ -1837,7 +1839,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, help="New ZIP path for export-bundle")
     parser.add_argument("--version", help="Version identifier for export-bundle")
     parser.add_argument("--sha256", help="Published bundle checksum for install-bundle")
-    parser.add_argument("--group", choices=("rates", "posterior", "comparison", "all"), default="rates")
+    parser.add_argument("--group", choices=("rates", "posterior", "comparison", "evolution", "all"), default="rates")
     parser.add_argument("--qc", choices=("production", "original"),
                         default="production", help="Use original only for archived inputs")
     options = parser.parse_args()

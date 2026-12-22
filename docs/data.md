@@ -200,12 +200,20 @@ is used in transfer diagnostics.
 
 Use the [sharded cluster launcher](../cluster/README.md#recompute-the-cloud-tables)
 with the default `legacy` model for conservative two-level dynamics.
+For `corrected` v5, place the trusted v8 channel file at
+`data/input/cloud/qc_auger_channels_v8.pkl` and run
+`python scripts/data_io.py check-inputs --group evolution`. This optional
+input is separate from the v0.1.0 bundle. The launcher pins its checksum
+when preparing the grid. When using `scripts/cloud_grid.py prepare` directly,
+pass `--model corrected --pin-channels` for a grid usable in rate scans.
+Reading an already packed grid needs only the NPZ and its checksum.
 The table stores initial-mass occupations. The physical convention is
 `qc_s = alpha_initial**2 * eps_s / alpha(t)`. Use
 `load_physical_cloud_qc_table` or `prepare_cloud_qc_tab_data` with automatic
 convention selection. See [evolution limitations](cloud_evolution_limitations.md).
 
-The table has 604 shared times and a 93 × 64 × 51 grid in initial coupling,
+Both tables have 604 shared times. The grids have shape 93 × 64 × 51
+(legacy) and 93 × 67 × 51 (corrected) in initial coupling,
 decay constant and spin. The shared time axis and state arrays are
 `mu_times` and `results`. Extra samples are stored as a ragged array. For row
 `i`, read `extra[extra_offsets[i]:extra_offsets[i+1]]`, whose columns are
@@ -216,7 +224,7 @@ accepted steps. It selects additional samples according
 to errors in each peak-normalized cloud fraction, absolute spin and mass ratio.
 The rate reader uses these samples to estimate growth times.
 
-Set `QC_PATH` in the rate notebook or pass the grid directly to
+Set `QC_MODEL` and `QC_DIR` in the rate notebook or pass the grid directly to
 `prepare_cloud_qc_tab_data(path)`. The default `prepare_cloud_choice_tab_data()`
 loads both states from the v2 response library.
 

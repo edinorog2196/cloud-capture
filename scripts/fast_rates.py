@@ -3742,6 +3742,9 @@ def prepare_cloud_qc_tab_data(
     A metadata-declared (or explicitly specified) eps convention uses physical
     qc=mu*N/M(t) without a further mass correction. Branch-aware interpolation
     retains both coupled modes, even when one starts below its own SR threshold.
+    Refined legacy v2 and corrected v5 grids use their own growth branches.
+    The corrected branch adjusts the onset for a one-particle seed at the
+    queried black-hole mass before reading either occupation or the BH state.
     Physical grids retain all saved time knots; effective_time_points applies
     only to the legacy SR-warped reader. Untagged old files retain their old
     current-mass eps convention unless eps_convention is explicitly supplied.

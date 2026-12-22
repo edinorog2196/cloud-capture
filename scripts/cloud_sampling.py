@@ -2,6 +2,11 @@
 import numpy as np
 from numba import njit
 
+if __package__:
+    from .core import Enlm_over_mu
+else:
+    from core import Enlm_over_mu
+
 # Keep the common notebook axis. Only these extra, irregular samples are
 # retained for the rate reader, never the full dense integration output.
 ONSET_Q = 1.e-5
@@ -18,24 +23,29 @@ PHASE_HEADER_WIDTH = 13
 
 
 @njit(cache=not __package__)
-def growth_branch(alpha, spin, first_mode=1):
+def growth_branch(alpha, spin, first_mode=1, corrected=False):
     r"""Return the initial SR branch, log growth factor and spin excess.
 
     Define $d_m=m\chi-2\alpha(1+\sqrt{1-\chi^2})w_m$ and
     $b=2\alpha w_m/m$. The sign of $d_m$ equals that of
     $\chi-2b/(1+b^2)$. For 211 and 322 respectively, use $m=1,2$ and
-    $w_m=\omega_{m+1,m,m}/\mu\simeq1$. The leading rates obey
-    $\Gamma_m/\mu\propto\alpha^{4m+4}d_m$ as in Khalaf et al.
-    (arXiv:2609.12052), Eqs. (S4a,b). Only ratios
+    $w_m=\omega_{m+1,m,m}/\mu$ from Foster and Rodd (arXiv:2611.18833),
+    Eq. (S38), or unity for the two-level approximation. Within a branch
+    $\Gamma_m/\mu\propto\alpha^{4m+4}d_m$ times the horizon product in
+    their Eq. (S31), omitted for the rounded two-level rates. Only ratios
     within the same branch enter the initial growth time interpolation.
     """
     rp = 1. + np.sqrt(max(0., 1.-spin*spin))
     for m in range(first_mode,3):
-        b = 2.*alpha/m
+        w = Enlm_over_mu((m+1,m,m), alpha, spin) if corrected else 1.
+        b = 2.*alpha*w/m
         excess = spin - 2.*b/(1.+b*b)
-        d = m*spin-2.*alpha*rp
+        d = m*spin-2.*alpha*rp*w
         if excess > 0. and d > 0.:
             log_rate = (4*m+4)*np.log(alpha)+np.log(d)
+            if corrected:
+                for j in range(1,m+1):
+                    log_rate += np.log(j*j*(1.-spin*spin)+d*d)
             return m, log_rate, excess
     return 0, 0., 0.
 
@@ -212,6 +222,32 @@ def _regrowth_crossing(times, logq):
     return np.nan
 
 
+def _precursor_peak(times, logq, crossing):
+    """Locate a resolved 322 burst below the usual alignment threshold.
+
+    A pulse can exceed the rate cut (1e-6) without reaching the 1e-5
+    marker. Require a separate depletion below 85% of the cut for a
+    resolved interval and a subsequent sustained crossing of the usual
+    marker. Use the actual peak time for this first pulse. Mixing the
+    late rise in one row with the early burst in another can move the
+    transition by orders of magnitude.
+    """
+    if crossing < 3:
+        return np.nan
+    cut = np.log(1.e-6)
+    below = np.flatnonzero(logq[:crossing] < cut+np.log(.85))
+    if not len(below) or below[-1] < 2:
+        return np.nan
+    peak = np.argmax(logq[:below[-1]])
+    if logq[peak] < cut or times[below[-1]]-times[peak] < .35:
+        return np.nan
+    stop = np.searchsorted(times,times[crossing]+.06)
+    if (stop >= len(times) or np.min(logq[crossing:stop+1]) < np.log(ONSET_Q)
+            or np.max(logq[crossing:]) < np.log(2.*ONSET_Q)):
+        return np.nan
+    return times[peak]
+
+
 def physical_payload(tau, parameters, results, extra, offsets, order, cutoffs, floor,
                      model=None, reference_mass=5.):
     r"""Pack row-specific time axes and states for the compiled rate reader.
@@ -220,7 +256,9 @@ def physical_payload(tau, parameters, results, extra, offsets, order, cutoffs, f
     (arXiv:2609.12052), Eq. (S5). Each header holds the valid
     length, log horizon, log first crossings of $q_{211}, q_{322}=10^{-5}$
     and offset in the flat data, plus a sustained second $322$ crossing
-    inferred from the saved knots. A missing crossing is NaN. Ordinarily
+    inferred from the saved knots. For a resolved early 322 pulse between
+    1e-6 and 1e-5, the first 322 marker is its peak and the later crossing
+    is the recovery. A missing crossing is NaN. Ordinarily
     short curves need no padding to the longest oscillatory trajectory.
     """
     validate_offsets(offsets, extra, len(results))
@@ -232,14 +270,12 @@ def physical_payload(tau, parameters, results, extra, offsets, order, cutoffs, f
     axes = np.empty(header_size+starts[-1])
     header = axes[:header_size].reshape(-1,PHASE_HEADER_WIDTH)
     header[:,4] = starts[:-1]
-    if model not in (None, 'legacy', 'historical'):
-        raise ValueError(f'Unsupported cloud model: {model}')
-    header[:,6] = 1 if model == 'legacy' else 0
+    header[:,6] = {'legacy': 1, 'corrected': 2}.get(model, 0)
     header[:,7] = reference_mass
     header[:,8] = parameters[order,2]
     for row, index in enumerate(order):
         alpha, _, spin = parameters[index]
-        header[row,9:12] = growth_branch(alpha, spin)
+        header[row,9:12] = growth_branch(alpha, spin, corrected=model == 'corrected')
         header[row,12] = legacy_secondary_growth(alpha,spin,header[row,11]) if model == 'legacy' else 0.
     clock = axes[header_size:]
     grids = [np.empty(starts[-1],dtype=np.float32) for _ in range(4)]
@@ -290,6 +326,15 @@ def physical_payload(tau, parameters, results, extra, offsets, order, cutoffs, f
                 rises = np.count_nonzero(crossings[:,1:] & ~crossings[:,:-1], axis=1)
                 for row in rows[rises[rows]>1]:
                     rec[row,5] = _regrowth_crossing(logt[row,:n[row]], logq[row,:n[row]])
+                if model == 'corrected':
+                    # Identify the same physical stage across adjacent spins,
+                    # even if only one early pulse reaches the usual marker.
+                    candidates = ((rec[rows,9] == 1) & np.isfinite(rec[rows,2])
+                                  & ~np.isfinite(rec[rows,5]) & (rec[rows,3] > rec[rows,2]+.35))
+                    for row, crossing in zip(rows[candidates], j[candidates]):
+                        peak = _precursor_peak(logt[row,:n[row]], logq[row,:n[row]], crossing)
+                        if rec[row,2] < peak < rec[row,3]:
+                            rec[row,5], rec[row,3] = rec[row,3], peak
         grids[2][target] = np.where(valid,ratio,np.nan)[present]
         grids[3][target] = np.where(valid,chi,np.nan)[present]
         first = last

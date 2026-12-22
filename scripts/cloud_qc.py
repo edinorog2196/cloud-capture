@@ -14,9 +14,11 @@ from functools import lru_cache
 from pathlib import Path
 if __package__:
     from .cloud_sampling import ONSET_Q, PHASE_HEADER_WIDTH, SAMPLING, physical_payload, growth_branch, legacy_secondary_growth
+    from .core import mu_f
     from .data_io import PROJECT_ROOT, INPUT_DIR, OUTPUT_DIR, FIGURES_DIR, CLOUD_INPUT_DIR
 else:
     from cloud_sampling import ONSET_Q, PHASE_HEADER_WIDTH, SAMPLING, physical_payload, growth_branch, legacy_secondary_growth
+    from core import mu_f
     from data_io import PROJECT_ROOT, INPUT_DIR, OUTPUT_DIR, FIGURES_DIR, CLOUD_INPUT_DIR
 
 import warnings
@@ -298,10 +300,11 @@ def load_cloud_qc_table(
     path = Path(filename) if filename is not None else default_cloud_qc_table_path()
     path = path.expanduser().resolve()
     with np.load(path) as data:
-        if 'cloud_model' in data.files and str(data['cloud_model']) not in ('legacy', 'historical'):
+        model = str(data['cloud_model']) if 'cloud_model' in data.files else None
+        if model not in (None, 'legacy', 'corrected', 'historical'):
             raise ValueError('Unsupported cloud model')
-        if 'cloud_model' in data.files and str(data['cloud_model']) == 'legacy':
-            raise ValueError('Use load_physical_cloud_qc_table for the conservative legacy model')
+        if model in ('legacy', 'corrected'):
+            raise ValueError(f'Use load_physical_cloud_qc_table for the conservative {model} model')
         if 'incomplete' in data.files and bool(data['incomplete']):
             raise ValueError('Incomplete cloud grid; finish and pack all shards before interpolation')
         parameters = data["parameter_table"].astype(np.float64, copy=True)
@@ -682,7 +685,7 @@ def _load_physical_table(path, generation, eps_convention, qc_floor, fill_failed
     if not 0<qc_floor<1:raise ValueError('qc_floor must lie between zero and one')
     with np.load(path,allow_pickle=False) as data:
         model=str(data['cloud_model']) if 'cloud_model' in data.files else None
-        if model not in (None, 'legacy', 'historical'):
+        if model not in (None, 'legacy', 'corrected', 'historical'):
             raise ValueError('Unsupported cloud model')
         if 'incomplete' in data.files and bool(data['incomplete']):
             raise ValueError('Incomplete cloud grid; finish and pack all shards before interpolation')
@@ -702,9 +705,9 @@ def _load_physical_table(path, generation, eps_convention, qc_floor, fill_failed
         if ((extra is not None or sampling is not None)
                 and (sampling != SAMPLING or extra is None or not np.all(valid))):
             raise ValueError('Refined tables require a complete, supported sampling payload')
-    if model == 'legacy' and (declared not in ('initial_mass', 'N/(G*M_initial^2)')
+    if model in ('legacy', 'corrected') and (declared not in ('initial_mass', 'N/(G*M_initial^2)')
                               or not np.all(valid)):
-        raise ValueError('The conservative legacy table requires initial-mass occupations and verified rows')
+        raise ValueError(f'The conservative {model} table requires initial-mass occupations and verified rows')
     aliases={'initial_mass':'initial_mass','N/(G*M_initial^2)':'initial_mass',
              'current_mass':'current_mass','N/(G*M(t)^2)':'current_mass'}
     if eps_convention=='auto':
@@ -795,29 +798,86 @@ def _phase_time(log_tau, left, right, lo, hi):
 
 
 @njit(cache=not __package__)
+def _seed_shift(alpha,mu_eV,reference_mass):
+    r"""Return $\ln[1+2\ln(M/M_{ref})/C]$ for the one-particle seed.
+
+    $C=\ln[(1+q_*GM_{ref}^2/\alpha_i)/2]$ from Foster and Rodd
+    (arXiv:2611.18833), Eq. (S52). At stellar masses the additive one
+    is below floating-point precision. Masses enter in GeV.
+    """
+    mass = mu_f(alpha,1.)/mu_eV
+    efolds = np.log(.5*ONSET_Q*6.70861e-39*(reference_mass*1.11543e57)**2/alpha)
+    return np.log(max(1.e-12,1.+2.*np.log(mass/reference_mass)/efolds))
+
+
+@njit(cache=not __package__)
+def _transfer_clock(i0,i1,i2,f0,f1,f2,clock,nf,nc,alpha,spin,excess,mu_eV):
+    r"""Interpolate the 322 rise when only one spin corner has a 211 burst.
+
+    The stimulated $211+211\to322+X$ term in Foster and Rodd
+    (arXiv:2611.18833), Eq. (S51), gives a per-particle growth rate
+    proportional to $N_{211}^2$. Use the measured delay $D=t_2-t_1$
+    between the two first crossings as an inverse-rate proxy. Let $s$
+    be the fraction of the emitting corner's available 211 spin, $T_0$
+    the isolated 322 rise time, and $T_r$ the measured regrowth time.
+    Interpolate in time with weights proportional to $(1-s^2)/T_0$
+    and $s^2/D$, respectively. This local estimate is used only when the
+    neighboring trajectories resolve all three stages. The interpolation
+    rule itself is not an equation in the paper.
+    """
+    active = quiet = norm = recovery = delay = rise = 0.
+    for k in range(8):
+        a,b,c = k//4, (k//2)%2, k%2
+        w = (f0 if a else 1.-f0)*(f1 if b else 1.-f1)*(f2 if c else 1.-f2)
+        if w == 0.:
+            continue
+        start = (((i0+a)*nf+i1+b)*nc+i2+c)*PHASE_HEADER_WIDTH
+        m1,m2 = clock[start+2],clock[start+3]
+        if clock[start+9] == 1 and m1 < m2 < clock[start+5]:
+            active += w
+            norm += w*clock[start+11]
+            recovery += w*clock[start+5]
+            delay += w*(m1+np.log(np.expm1(m2-m1)))
+        elif clock[start+9] == 2 and np.isfinite(m2):
+            quiet += w
+            rise += w*(m2+clock[start+10])
+    if active <= 0. or quiet <= 0. or norm <= 0.:
+        return np.nan
+    r = min(1.,excess*active/norm)
+    _,gamma,_ = growth_branch(alpha, spin, 2, True)
+    isolated = rise/quiet-gamma
+    isolated += _seed_shift(alpha,mu_eV,clock[7])
+    early = recovery/active
+    if isolated <= early:
+        return np.nan
+    stimulated = r*r*np.exp(isolated-delay/active)
+    return early+np.log1p((1.-r*r)*np.expm1(isolated-early)/(1.-r*r+stimulated))
+
+
+@njit(cache=not __package__)
 def _phase_value(log_tau, i0, i1, i2, f0, f1, f2, clock, grid, nf, nc, header_width=5,
-                 alpha=0., spin=0., field=0):
+                 alpha=0., spin=0., mu_eV=0., field=0):
     r"""Match the SR branch while preserving both evolved occupations.
 
     For $\Delta\chi=\chi_i-\chi_{*,211}>0$ near the 211 threshold, the
     available spin gives $q_{211}\simeq\alpha_i\Delta\chi/(1-2\alpha_i\chi_{*,211})$
-    at fixed threshold to first order in extraction. In the 211-only limit
-    let $x=\mu N_{211}/M_i$. Conservation gives
-    $\chi_{*,211}=(\chi_i-x/\alpha_i)/(1-x)^2$ and the physical fraction
-    is $q_{211}=x/(1-x)=x+O(x^2)$ as in Khalaf et al. (arXiv:2609.12052),
-    Eq. (S5). When this scale falls below the measured onset marker, blend
-    322 and the black-hole state toward the neighboring 322-only trajectory
-    with a cubic smoothstep in $q_{211}/q_*$. Retain the larger of the
-    spin-limited 211 estimate and the residual 211 on the adjacent branch.
-    This is a local interpolation prescription. Measured nodes retain
-    their own histories.
+    at fixed threshold to first order in extraction. This follows from
+    Foster and Rodd (arXiv:2611.18833), Eq. (S54). When this scale falls
+    below the measured onset marker, blend 322 and the black-hole state
+    toward the neighboring 322-only trajectory with a cubic smoothstep
+    in $q_{211}/q_*$. Retain the larger of the spin-limited 211 estimate
+    and the residual 211 on the adjacent branch. This is a local
+    interpolation prescription. Measured nodes retain their own histories.
     """
     family = int(clock[6]) if header_width == PHASE_HEADER_WIDTH else 0
-    if family not in (0, 1):
+    if family not in (0, 1, 2):
         return 0., False
-    channel = growth_branch(alpha, spin) if family else (0,0.,0.)
+    channel = growth_branch(alpha, spin, 1, family == 2) if family else (0,0.,0.)
+    transfer = np.nan
+    if family == 2 and channel[0] == 1:
+        transfer = _transfer_clock(i0,i1,i2,f0,f1,f2,clock,nf,nc,alpha,spin,channel[2],mu_eV)
     value, ok = _phase_on_branch(log_tau,i0,i1,i2,f0,f1,f2,clock,grid,nf,nc,
-                                 header_width,alpha,spin,field,channel)
+                                 header_width,alpha,spin,mu_eV,field,channel,transfer)
     if not ok or channel[0] != 1:
         return value, ok
     excess = channel[2]
@@ -825,9 +885,9 @@ def _phase_value(log_tau, i0, i1, i2, f0, f1, f2, clock, grid, nf, nc, header_wi
     if budget >= ONSET_Q:
         return value, ok
     # No extrapolation if there is no adjacent 322-only trajectory.
-    second = growth_branch(alpha,spin,2)
+    second = growth_branch(alpha, spin, 2, family == 2)
     other, available = _phase_on_branch(log_tau,i0,i1,i2,f0,f1,f2,clock,grid,nf,nc,
-                                         header_width,alpha,spin,field,second,True)
+                                         header_width,alpha,spin,mu_eV,field,second,transfer,True)
     if not available:
         return value, ok
     u = budget/ONSET_Q
@@ -843,7 +903,7 @@ def _phase_value(log_tau, i0, i1, i2, f0, f1, f2, clock, grid, nf, nc, header_wi
 
 @njit(cache=not __package__)
 def _phase_on_branch(log_tau,i0,i1,i2,f0,f1,f2,clock,grid,nf,nc,header_width,
-                     alpha,spin,field,channel,secondary=False):
+                     alpha,spin,mu_eV,field,channel,transfer,secondary=False):
     r"""Evaluate all state fields at the same interpolated growth phase.
 
     Let $u=\ln(\mu t)$ and $b_{sk}$ be the first log time that corner $k$
@@ -856,9 +916,13 @@ def _phase_on_branch(log_tau,i0,i1,i2,f0,f1,f2,clock,grid,nf,nc,header_width,
     In a cell crossing a superradiance boundary, normalize weights on the
     initial growth branch of the query. Keep both evolved modes on that
     branch, including any later scattering into a nonsuperradiant level.
-    For a fixed seed the first growth time scales as $1/\Gamma$,
-    with $\Gamma$ from Eq. (S3). The shift in log time is therefore
-    $\sum_k w_k\ln\Gamma_k-\ln\Gamma$ on the supported branch.
+    Correct the first growth time using $b=\ln(C/\Gamma)$ where the
+    required e-folds are $C=\ln[(1+q_*GM_i^2/\alpha_i)/2]$ for the
+    one-boson seed, from Foster and Rodd (arXiv:2611.18833), Eq. (S52).
+    For 322-only growth close to saturation the available angular momentum
+    gives $q_{322}\simeq\alpha_i(\chi_i-\chi_*)/(2-2\alpha_i\chi_*)$
+    to first order in mass extraction, from Eq. (S54). This local bound
+    and the phase alignment are interpolation approximations.
 
     In a cell clipped by the 211 boundary let $s=\Delta\chi/
     \langle\Delta\chi\rangle$ on its active corners. Limit the first
@@ -923,7 +987,7 @@ def _phase_on_branch(log_tau,i0,i1,i2,f0,f1,f2,clock,grid,nf,nc,header_width,
     if support <= 0.:
         # The smallest-alpha cells may span *both* SR boundaries.
         # At these couplings the omitted constant in the 322 growth
-        # factor is below unity, and all higher waves
+        # factor is below unity for either model, and all higher waves
         # are slower. Require even this upper bound to be < one e-fold.
         if (not secondary and branch == 2 and alpha <= .01
                 and log_rate+log_tau < 0. and field in (1,2,3,4)):
@@ -946,8 +1010,19 @@ def _phase_on_branch(log_tau,i0,i1,i2,f0,f1,f2,clock,grid,nf,nc,header_width,
     front = marker1 if branch == 1 else marker2
     if family and branch > 0 and first < front < end:
         shift = mean_rate/support-log_rate
+        if family == 2:
+            shift += _seed_shift(alpha,mu_eV,clock[7])
+        if secondary and first < transfer < end:
+            shift = transfer-front
         target = min(end-1.e-9, max(first+1.e-9, front+shift))
-        if abs(shift) > 1.e-12:
+        if branch == 1 and wr > 0. and front < regrowth <= transfer < end and target < transfer:
+            if log_tau >= transfer:
+                log_tau = _phase_time(log_tau,transfer,end,regrowth,end)
+            elif log_tau >= target:
+                log_tau = _phase_time(log_tau,target,transfer,front,regrowth)
+            else:
+                log_tau = _phase_time(log_tau,first,target,first,front)
+        elif abs(shift) > 1.e-12:
             if log_tau < target:
                 log_tau = _phase_time(log_tau,first,target,first,front)
             else:
@@ -1028,7 +1103,11 @@ def _phase_on_branch(log_tau,i0,i1,i2,f0,f1,f2,clock,grid,nf,nc,header_width,
         if branch == 2 and mean_excess > 0.:
             scale = excess*support/mean_excess
             if field == 2:
-                result += np.log(scale)
+                if family == 1:
+                    result += np.log(scale)
+                else:
+                    cap = alpha*excess/(2.-2.*alpha*(spin-excess))
+                    result = min(result, np.log(cap))
         if branch == 1 and mean_excess > 0.:
             # Scale only the extraction up to the first saturation spin.
             # Subsequent 322 extraction is not limited by the 211 budget.
@@ -1061,7 +1140,7 @@ def _physical_value_from_grid(t_yr,mu_eV,alpha_initial,f_GeV,chi_initial,
 
     The local interpolation uses only nonzero-weight corners.
     The grids hold the cloud fraction or evolved state of Khalaf et al.
-    (arXiv:2609.12052), Eqs. (S4c,d) and (S5).
+    (arXiv:2609.12052), Eqs. (S4c,d) and (S5), or corrected Auger trajectories.
     """
     if (not np.isfinite(t_yr+mu_eV+alpha_initial+f_GeV+chi_initial)
             or min(t_yr,mu_eV,alpha_initial,f_GeV,chi_initial)<=0 or chi_initial>=1):
@@ -1078,7 +1157,7 @@ def _physical_value_from_grid(t_yr,mu_eV,alpha_initial,f_GeV,chi_initial,
         if remainder or header_width not in (5, 6, PHASE_HEADER_WIDTH):
             return 0.,False
         return _phase_value(log_tau,i0,i1,i2,f0,f1,f2,log_tau_axis,grid,len(log_f_axis),len(chi_axis),header_width,
-                            alpha_initial,chi_initial,field)
+                            alpha_initial,chi_initial,mu_eV,field)
     i3,f3,ok3=_physical_axis_interval(log_tau_axis,log_tau)
     if not(ok0 and ok1 and ok2 and ok3):return 0.,False
     result=0.
@@ -1121,8 +1200,9 @@ def cloud_state_physical_from_table(t_yr,mu_eV,alpha_initial,f_GeV,chi_initial,
     $\chi(t)=[\chi]_{\rm interp}$ on the same clock used for the cloud fractions.
 
     A successful result requires $\alpha(t)>0$ and $0\le\chi(t)<1$.
-    The trajectories follow the two-level adaptation of Khalaf et al.
-    (arXiv:2609.12052), Eqs. (S4c,d).
+    The black-hole trajectories can use Foster and Rodd (arXiv:2611.18833),
+    Eq. (S54), or the legacy adaptation of Khalaf et al. (arXiv:2609.12052),
+    Eqs. (S4c,d), as supplied by the file.
     """
     mass_ratio,ok_a=_physical_value_from_grid(t_yr,mu_eV,alpha_initial,f_GeV,chi_initial,
         log_alpha_axis,log_f_axis,chi_axis,log_tau_axis,mass_ratio_grid,3)
@@ -1143,7 +1223,9 @@ def qc(t,chi,alpha,f,*,mode=211,filename=None,mu_eV=None,Mbh=None,eps_convention
     Inputs broadcast and `mode='both'` returns the 211 and 322 values separately.
     Time is mapped to $\tau=\mu t$. If no explicit $\mu$ is supplied,
     $\mu=\alpha_i/(GM_i)$ for the specified or saved reference BH mass.
-    Changing mass rescales time. Out-of-bounds and stopped rows raise by default.
+    Changing mass rescales time. Refined corrected tables also shift
+    first growth for the target one-boson seed. Other phases retain the
+    reference trajectories. Out-of-bounds and stopped rows raise by default.
     Set `bounds_error=False` to obtain NaN at those queries.
     """
     if __package__:

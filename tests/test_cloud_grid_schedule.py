@@ -18,10 +18,11 @@ grid = schedule.grid
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_checkpoint_schedule_preserves_packed_output(tmp_path):
+@pytest.mark.parametrize("model", ("legacy", pytest.param("corrected", marks=pytest.mark.requires_data)))
+def test_checkpoint_schedule_preserves_packed_output(tmp_path, model):
     options = dict(
-        model="legacy", alpha=[.045, .065], f_GeV=[1e19, 1e17], chi=[.9, .2],
-        t_range_yr=(.01, 1e8), time_points=12,
+        model=model, alpha=[.045, .065], f_GeV=[1e19, 1e17], chi=[.9, .2],
+        t_range_yr=(.01, 1e8), time_points=12, pin_channels=model == "corrected",
     )
     original = tmp_path / "canonical"
     target = tmp_path / "scheduled"
@@ -69,8 +70,9 @@ def test_priority_uses_estimated_cost():
     assert schedule.priority(config, [(0, 2, 10.), (2, 4, 2.), (4, 8, 1.)]) == [1, 0, 3, 2, 7, 6, 5, 4]
 
 
-def test_old_timing_snapshot_is_usable_at_lower_age(tmp_path):
-    options = dict(model="legacy", alpha=[.045], f_GeV=[1e19], chi=[.2], time_points=8)
+@pytest.mark.parametrize("model", ("legacy", "corrected"))
+def test_old_timing_snapshot_is_usable_at_lower_age(tmp_path, model):
+    options = dict(model=model, alpha=[.045], f_GeV=[1e19], chi=[.2], time_points=8)
     old = tmp_path / "old"
     new = tmp_path / "new"
     grid.prepare(old, t_range_yr=(.01, 100e9), **options)
@@ -154,7 +156,8 @@ schedule.work(Path(sys.argv[1]), run_id="900")
 
 
 @pytest.mark.parametrize(("pilot", "command"), ((0, "balanced"), (1, "balanced"), (0, "pilot-then-full")))
-def test_launcher_requests_physical_max_age(tmp_path, pilot, command):
+@pytest.mark.parametrize("model", ("legacy", pytest.param("corrected", marks=pytest.mark.requires_data)))
+def test_launcher_requests_physical_max_age(tmp_path, pilot, command, model):
     checkout = tmp_path / "checkout"
     checkout.mkdir()
     (checkout / "scripts").symlink_to(ROOT / "scripts")
@@ -178,7 +181,7 @@ def test_launcher_requests_physical_max_age(tmp_path, pilot, command):
     env.pop("SBATCH_MAIL_USER", None)
     env.pop("SBATCH_MAIL_TYPE", None)
     result = subprocess.run(
-        ["bash", str(launcher), command], cwd=checkout, env=env, capture_output=True, text=True,
+        ["bash", str(launcher), command, *([] if model == "legacy" else [model])], cwd=checkout, env=env, capture_output=True, text=True,
         check=True, timeout=90,
     )
     commands = jobs.read_text().splitlines()
@@ -202,13 +205,13 @@ def test_launcher_requests_physical_max_age(tmp_path, pilot, command):
     assert expected_array in commands[0]
     assert f"--dependency=afterok:{first_id} " in commands[1]
     folder = schedule_root.with_name(schedule_root.name + "_pilot") if pilot else schedule_root
-    config = json.loads((folder / "legacy" / "manifest.json").read_text())
+    config = json.loads((folder / model / "manifest.json").read_text())
     assert config["t_range_yr"][1] == 15e9
     tau = grid._time_axis(config)
-    full_axes = grid.production_axes("legacy")
+    full_axes = grid.production_axes(model)
     np.testing.assert_array_equal(tau, grid.notebook_time_axis(full_axes[0])[0])
     if pilot:
-        case = 201067
+        case = 314345 if model == "corrected" else 201067
         indices = np.unravel_index(case, tuple(map(len, full_axes)))
         for axis, index, name in zip(full_axes, indices, grid.AXES[:3]):
             assert axis[index] in config["axes"][name]

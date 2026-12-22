@@ -19,6 +19,18 @@ A physical stop preserves only the valid prefix. A numerical failure blocks
 publication of the table. A complete grid alone does not establish the
 accuracy of the [rate and exclusion calculations](model.md).
 
+## Optional corrected v5 network
+
+The corrected solver evolves 33 levels with one initial quantum per level,
+self-gravity and multipole GW transitions. The finite-f approximation
+includes coherent contact terms in the two dominant 211/322 reactions.
+The other levels retain their gravitational interactions. See
+[Foster and Rodd, Eqs. (6), (8), (S48)–(S54)](https://arxiv.org/html/2611.18833).
+The direct plot shows two occupations. The mass and spin include the
+whole network. The rate model still uses only the 211 and 322 encounter
+responses. A corrected grid therefore changes the cloud histories without
+adding encounter kernels for the other levels.
+
 ## Two-level balance
 
 `legacy` v2 uses rounded 211/322 coefficients, initial mode

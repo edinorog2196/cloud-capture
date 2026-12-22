@@ -181,3 +181,23 @@ def test_automatic_retry_requires_an_eligible_verified_pair(tmp_path, monkeypatc
             assert 'error/tolerance=0.5' in data['ode_messages'][0]
             assert data['extra_offsets'].tolist() == [0, 1]
     assert calls == ([False, True] if fault in ('single', 'wrong_error') else [False, True, 'log'])
+
+
+def test_corrected_manifest_guards_physics_and_channel_identity(tmp_path, monkeypatch):
+    options = dict(alpha=[.1], f_GeV=[1e19], chi=[.3], time_points=12)
+    assert grid.prepare(tmp_path, dry_run=True, **options)["cloud_model"] == "legacy"
+    with pytest.raises(ValueError, match="Only corrected"):
+        grid.prepare(tmp_path, pin_channels=True, **options)
+    monkeypatch.setattr(grid, "channel_cache_sha256", lambda: "a" * 64)
+    cfg = grid.prepare(tmp_path, model="corrected", pin_channels=True, **options)
+    assert cfg["engine_version"] == cfg["cloud_model_version"] == 5
+    assert cfg["physics"] == grid.DEFAULT_CORRECTED_PHYSICS
+    assert cfg["auger_channels_sha256"] == "a" * 64
+    monkeypatch.setattr(grid, "channel_cache_sha256", lambda: "b" * 64)
+    with pytest.raises(ValueError, match="cache SHA-256 mismatch"):
+        grid.run_shard(tmp_path, 0)
+    cfg["physics"]["include_gw"] = False
+    (tmp_path / "manifest.json").write_text(json.dumps(cfg))
+    with pytest.raises(ValueError, match="physics mismatch"):
+        grid.run_shard(tmp_path, 0)
+    assert not list(tmp_path.glob("shard_*.h5"))

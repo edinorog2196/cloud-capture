@@ -131,6 +131,8 @@ INPUT_PROVENANCE_FIELDS = (
     "cloud_qc_reader_version",
     "cloud_qc_model",
     "cloud_qc_model_version",
+    "cloud_qc_physics",
+    "auger_channels_sha256",
     "kernel_fingerprint_sha256",
     "kernel_continuum_version",
     "detector_tables_sha256",

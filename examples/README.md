@@ -73,4 +73,6 @@ print(benchmark_two_level_overlaps())
 
 Expect approximately `a0 = 0.18273`, `I3 = 0.015320` and `I5 = 0.00044260`.
 The published grid and rates use the conservative two-level solver. The
-optional module computes its own overlaps and requires no prebuilt cache.
+overlap example computes its own inputs. Direct corrected v5 evolution needs
+the verified v8 cache. To use an existing v5 grid in example 02, set
+`QC_MODEL = "corrected"` and follow the [notebook guide](../docs/notebooks.md#corrected-v5).

@@ -515,21 +515,26 @@ def plot_interpolated_scans(table,*,nscan=8,times=None,qc_convention=None,effect
 def plot_two_level_evolution(*, alpha_initial=0.1, chi_initial=0.998,
                              mass_initial_msun=20.0, f_values=(1e19, 5e17, 1e16, 1e15),
                              model='legacy'):
-    r"""Integrate the two-level trajectories, starting at
-    $\varepsilon_{211}=\varepsilon_{322}=e^{-100}$, and plot
+    r"""Plot the 211 and 322 trajectories using
     $q_{c,s}=\alpha_i^2\varepsilon_s/\alpha(t)$, $\alpha(t)/\alpha_i$ and $\chi(t)$.
 
     Legacy v2 uses the verified mass and spin balance from the grid solver.
-    Both models adapt Khalaf et al. (arXiv:2609.12052), Eqs. (S4a–d).
+    Legacy and historical runs start at $\varepsilon_{211}=\varepsilon_{322}=e^{-100}$
+    and adapt Khalaf et al. (arXiv:2609.12052), Eqs. (S4a–d).
     The displayed cloud fraction is Eq. (S5). Set model='historical' for
     the draft equations and original numerical settings.
+
+    With model='corrected', evolve all 33 levels at the requested mass
+    and display only 211 and 322. Each starts at one quantum,
+    $\varepsilon_s=1/(G M_i^2)$. See Foster and Rodd (arXiv:2611.18833),
+    Eqs. (S51)–(S54), and the finite-f prescription in solve_cloud.
     """
     if __package__:
-        from .cloud_evolution import solve_draft_two_level
+        from .cloud_evolution import corrected_solver_method, solve_cloud_cached, solve_draft_two_level
         from .cloud_grid_legacy import solve_parameter_table
         from .style import set_xlogticks, set_ylogticks, set_ylinticks, PowerTen
     else:
-        from cloud_evolution import solve_draft_two_level
+        from cloud_evolution import corrected_solver_method, solve_cloud_cached, solve_draft_two_level
         from cloud_grid_legacy import solve_parameter_table
         from style import set_xlogticks, set_ylogticks, set_ylinticks, PowerTen
 
@@ -547,6 +552,18 @@ def plot_two_level_evolution(*, alpha_initial=0.1, chi_initial=0.998,
                 raise RuntimeError(f"Two-level solve failed for f={f}: {details['message'][i]}")
             reports.append(dict(f_GeV=f, backend=details['backend'][i],
                                 stop_reason=details['stop_reason'][i]))
+    elif model == 'corrected':
+        times = np.geomspace(.01, DEFAULT_QC_MAX_AGE_YR, 4096)
+        curves = []
+        for f in f_values:
+            result = solve_cloud_cached(alpha_initial=alpha_initial, chi_initial=chi_initial,
+                                        mass_initial_msun=mass_initial_msun, f_GeV=f, t_years=times)
+            labels = result['levels'].tolist()
+            eps211, eps322 = result['occupation'][[labels.index('211'), labels.index('322')]]
+            curves.append(np.column_stack((eps211, eps322, result['chi'], result['alpha'])))
+            reports.append(dict(f_GeV=f, backend=corrected_solver_method(alpha_initial, f),
+                                stop_reason=result['stop_reason'], valid_output_count=result['valid_output_count'],
+                                cache_hit=result['cache_hit']))
     elif model == 'historical':
         log_times = np.linspace(np.log(.01*scale), np.log(DEFAULT_QC_MAX_AGE_YR*scale), 1024)
         times = np.exp(log_times)/scale
@@ -560,7 +577,7 @@ def plot_two_level_evolution(*, alpha_initial=0.1, chi_initial=0.998,
             reports.append(dict(f_GeV=f, **info))
             curves.append(np.exp(values[:, [0, 1, 3, 2]]))
     else:
-        raise ValueError('Choose legacy or historical two-level evolution')
+        raise ValueError('Choose legacy, corrected or historical evolution')
     fig, axes = plt.subplots(3, 1, figsize=(8, 5), sharex=True,
                             gridspec_kw={'height_ratios': [1, .6, .6], 'hspace': .15})
     colors = plt.cm.viridis_r(np.linspace(.1, 1, len(f_values)))
@@ -585,8 +602,7 @@ def plot_two_level_evolution(*, alpha_initial=0.1, chi_initial=0.998,
     axes[1].set_ylabel(r'$\alpha/\alpha_{\rm i}$', fontsize=24)
     axes[2].set_ylabel(r'$\chi$', fontsize=24)
     axes[2].set_xlabel(r'$t$ [yr]', fontsize=24)
-    label = 'Two-level v2, ' if model == 'legacy' else ''
-    axes[0].set_title(label + r'$\mu=$' + PowerTen(mu) + r'$\ {\rm eV}$, '
+    axes[0].set_title(r'$\mu=$' + PowerTen(mu) + r'$\ {\rm eV}$, '
                       rf'$M_i={mass_initial_msun:g}M_\odot$, '
                       rf'$\alpha_i={alpha_initial:g}$', fontsize=18)
     fig.subplots_adjust(left=.14, right=.98, bottom=.14, top=.9)

@@ -40,6 +40,8 @@ def test_notebook_rate_inputs_ignore_shell_settings(monkeypatch, tmp_path):
                         lambda path, continuum_version: calls.append((path, continuum_version)))
     monkeypatch.setattr(rate_task, "validate_rebuilt_qc_table",
                         lambda path, model: calls.append((path, model)))
+    with pytest.raises(ValueError, match="Selected corrected.*contains legacy"):
+        rate_task.notebook_rate_provenance(rebuilt, tmp_path, expected_model="corrected")
     with pytest.raises(ValueError, match="HISTORICAL=True"):
         rate_task.notebook_rate_provenance(historical_qc, tmp_path)
     with pytest.raises(ValueError, match="HISTORICAL=False"):
@@ -61,8 +63,8 @@ def test_unknown_grid_cannot_be_selected_as_historical(tmp_path):
             rate_task.notebook_rate_provenance(path, tmp_path, historical=historical)
 
 
-def test_rate_cli_selects_rebuilt_inputs_even_in_historical_environment(monkeypatch, tmp_path):
-    model, version = "legacy", 2
+@pytest.mark.parametrize("model,version", [("legacy", 2), ("corrected", 5)])
+def test_rate_cli_selects_rebuilt_inputs_even_in_historical_environment(monkeypatch, tmp_path, model, version):
     monkeypatch.setenv("GRID_ROOT", "chosen")
     monkeypatch.setenv("CLOUD_CAPTURE_HISTORICAL", "1")
     monkeypatch.setattr(sys, "argv", ["run_detection_rate_task.py", "--project-dir", str(tmp_path),
@@ -78,6 +80,16 @@ def test_rate_cli_selects_rebuilt_inputs_even_in_historical_environment(monkeypa
         (tmp_path / "data/output/responses_coulomb_v2", rate_task.REBUILT_CONTINUUM_VERSION),
         (tmp_path / f"chosen/download/qc_table_alpha_f_chi_{model}_v{version}.npz", model),
     ]
+
+
+def test_corrected_table_path_cannot_bypass_physics_checks(monkeypatch, tmp_path):
+    path = tmp_path / "corrected.npz"
+    np.savez(path, cloud_model="corrected", cloud_model_version=5, manifest_json="{}")
+    monkeypatch.setenv("CLOUD_CAPTURE_HISTORICAL", "1")
+    monkeypatch.setattr(sys, "argv", ["run_detection_rate_task.py", "--qc-table", str(path),
+                                     "--total-tasks", "1", "--validate-kernels"])
+    with pytest.raises(ValueError, match="Auger v8 channel checksum"):
+        rate_task.main()
 
 
 def test_cli_defaults_select_production_cosmology_scan(monkeypatch) -> None:
@@ -392,8 +404,8 @@ def test_historical_qc_table_shell_default(tmp_path):
 
 
 @pytest.mark.parametrize("grid_root", [None, "custom_grid"])
-def test_rebuilt_rate_launchers_preview_selected_paths(tmp_path, grid_root):
-    model, version, tag = "legacy", 2, "qcl2cv2"
+@pytest.mark.parametrize("model,version,tag", [("legacy", 2, "qcl2cv2"), ("corrected", 5, "qca5cv2")])
+def test_rebuilt_rate_launchers_preview_selected_paths(tmp_path, model, version, tag, grid_root):
     cluster = Path(rate_task.__file__).resolve().parents[1] / "cluster"
     (tmp_path / "cluster").symlink_to(cluster, target_is_directory=True)
     expected_table = tmp_path / (grid_root or "data/output/qc_rebuild_v5_15gyr") / "download" / f"qc_table_alpha_f_chi_{model}_v{version}.npz"
@@ -440,7 +452,8 @@ def test_rebuilt_submit_rejects_long_output_names(tmp_path):
     assert "output names exceed 255 bytes" in result.stderr
 
 
-def test_rebuilt_preflight_and_continuation_preserve_inputs(tmp_path):
+@pytest.mark.parametrize("model", ["legacy", "corrected"])
+def test_rebuilt_preflight_and_continuation_preserve_inputs(tmp_path, model):
     cluster = Path(rate_task.__file__).resolve().parents[1] / "cluster"
     python_stub = tmp_path / "python-preflight"
     python_stub.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$PREFLIGHT_LOG"\n')
@@ -456,18 +469,18 @@ def test_rebuilt_preflight_and_continuation_preserve_inputs(tmp_path):
     subprocess.run(
         ["bash", str(cluster / "submit_detection_rate_scan.sh")], capture_output=True, text=True, check=True,
         env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "PROJECT": str(tmp_path),
-             "PYTHON": str(python_stub), "QC_REBUILD_MODEL": "legacy", "GRID_ROOT": str(root),
+             "PYTHON": str(python_stub), "QC_REBUILD_MODEL": model, "GRID_ROOT": str(root),
              "PREFLIGHT_LOG": str(preflight_log), "SBATCH_LOG": str(sbatch_log),
              "WORKERS_PER_ARRAY": "1", "ARRAY_COUNT": "1", "TOTAL_TASKS": "1",
              "SUITE_NEXT_CASES": "spin_gaussian", "PREPARE_INPUTS": "1", "DRY_RUN": "1"},
     )
     args = preflight_log.read_text().splitlines()
-    assert args[args.index("--qc-rebuild-model") + 1] == "legacy"
-    assert args[args.index("--qc-table") + 1] == str(root / "download/qc_table_alpha_f_chi_legacy_v2.npz")
+    assert args[args.index("--qc-rebuild-model") + 1] == model
+    assert args[args.index("--qc-table") + 1] == str(root / "download" / rate_task.rebuilt_qc_filename(model))
     assert args[args.index("--results-dir") + 1] == str(tmp_path / "data/output/responses_coulomb_v2")
     recorded_calls = sbatch_log.read_text().splitlines()
     assert len(recorded_calls) == 4
-    assert all(line.startswith(f"legacy|{root}|unset|unset|") for line in recorded_calls)
+    assert all(line.startswith(f"{model}|{root}|unset|unset|") for line in recorded_calls)
     assert recorded_calls[-1].endswith("launch_suite.sh spin_gaussian")
 
 
@@ -751,8 +764,9 @@ def test_omega_kernel_validation_accepts_selected_grid_and_ignores_q2(
 
 
 @pytest.mark.parametrize("max_age", [15.e9, 100.e9])
-def test_rebuilt_qc_preflight_checks_published_grid(tmp_path, max_age, monkeypatch):
-    model, version = "legacy", 2
+@pytest.mark.parametrize("model,version", [("legacy", 2), ("corrected", 5)])
+def test_rebuilt_qc_preflight_checks_published_grid(tmp_path, model, version, max_age, monkeypatch):
+    from cloud_evolution import DEFAULT_CORRECTED_PHYSICS
     from cloud_grid import prepare
 
     import cloud_grid
@@ -761,7 +775,11 @@ def test_rebuilt_qc_preflight_checks_published_grid(tmp_path, max_age, monkeypat
     monkeypatch.setattr(cloud_grid, "production_axes", lambda model, alpha_max=.2: axes)
     grid = prepare(tmp_path / "grid", model=model, t_range_yr=(.01, max_age))
     assert grid["cloud_model_version"] == version
-    assert "physics" not in grid
+    if model == "corrected":
+        grid["auger_channels_sha256"] = rate_task.REBUILT_AUGER_CHANNELS_SHA256
+        assert grid["physics"] == DEFAULT_CORRECTED_PHYSICS
+    else:
+        assert "physics" not in grid
     path = tmp_path / "cloud.npz"
     coordinates = np.stack(
         np.meshgrid(*(grid["axes"][name] for name in ("alpha", "f_GeV", "chi")), indexing="ij"),
@@ -823,7 +841,19 @@ def test_rebuilt_qc_preflight_checks_published_grid(tmp_path, max_age, monkeypat
     write(parameter_table=np.roll(coordinates, 1, axis=0))
     with pytest.raises(ValueError, match="incorrect production coordinate rows"):
         rate_task.validate_rebuilt_qc_table(path, model)
-    assert "cloud_qc_physics" not in provenance
+    if model == "corrected":
+        assert provenance["cloud_qc_physics"] == DEFAULT_CORRECTED_PHYSICS
+        write(manifest_json=json.dumps(grid | {"auger_channels_sha256": "wrong"}))
+        with pytest.raises(ValueError, match="Auger v8 channel checksum"):
+            rate_task.validate_rebuilt_qc_table(path, model)
+        for physics in (None, DEFAULT_CORRECTED_PHYSICS | {"gw_model": "mass_quadrupole"}):
+            write(manifest_json=json.dumps(grid | {"physics": physics}))
+            with pytest.raises(ValueError, match="corrected v5 production physics"):
+                rate_task.validate_rebuilt_qc_table(path, model)
+            with pytest.raises(ValueError, match="corrected v5 production physics"):
+                rate_task.rebuilt_qc_provenance(path)
+    else:
+        assert "cloud_qc_physics" not in provenance
     np.savez(path, eps_convention=grid["eps_convention"])
     with pytest.raises(ValueError, match="not a complete rebuilt"):
         rate_task.validate_rebuilt_qc_table(path, model)
@@ -1299,7 +1329,7 @@ def test_scan_plan_verifies_worker_settings_coordinates_and_hashes(tmp_path, mon
     from detection_scan_summary import load_expected_scan_grid, pack_detection_summary
 
     plan_path, qc_path = tmp_path / "scan_plan.json", tmp_path / "qc.npz"
-    qc_path.write_bytes(b"fake cloud archive for file-digest checking")
+    np.savez(qc_path, results=[])
     common_args = [
         "run_detection_rate_task.py", "--project-dir", str(tmp_path),
         "--qc-table", str(qc_path), "--et-detector", "none", "--total-tasks", "2",
@@ -1357,7 +1387,7 @@ def test_scan_plan_verifies_worker_settings_coordinates_and_hashes(tmp_path, mon
     tables[1] = (np.ones(1),)
     with pytest.raises(ValueError, match="Detector table fingerprint differs"):
         rate_task.main()
-    qc_path.write_bytes(b"changed cloud archive")
+    np.savez(qc_path, results=[1])
     monkeypatch.setattr(sys, "argv", run_args)
     with pytest.raises(ValueError, match="Scan plan mismatch .*detector_configuration"):
         rate_task.main()
@@ -1419,6 +1449,7 @@ def test_persistent_worker_loads_shared_inputs_once_with_xi(monkeypatch, tmp_pat
         prepare_inputs=False,
         task_id=0,
     )
+    np.savez(args.qc_table, results=[])
     calls = {
         "dL2": 0,
         "Vdet": 0,
@@ -1516,14 +1547,17 @@ def test_persistent_worker_loads_shared_inputs_once_with_xi(monkeypatch, tmp_pat
     }
 
 
-def test_notebook_and_cluster_agree_on_rebuilt_inputs(tmp_path):
-    model, tag = "legacy", "qcl2cv2"
+@pytest.mark.parametrize("model,tag", [("legacy", "qcl2cv2"), ("corrected", "qca5cv2")])
+def test_notebook_and_cluster_agree_on_rebuilt_inputs(tmp_path, model, tag):
     from cloud_grid import MODEL_VERSIONS
     version = MODEL_VERSIONS[model]
     assert rate_task.REBUILT_QC_TAGS[model] == tag
     path = tmp_path / rate_task.rebuilt_qc_filename(model)
     assert path.name == f"qc_table_alpha_f_chi_{model}_v{version}.npz"
     manifest = {}
+    if model == "corrected":
+        from cloud_evolution import DEFAULT_CORRECTED_PHYSICS
+        manifest = dict(physics=DEFAULT_CORRECTED_PHYSICS, auger_channels_sha256=rate_task.REBUILT_AUGER_CHANNELS_SHA256)
     np.savez(path, cloud_model=model, cloud_model_version=version, incomplete=True,
              manifest_json=json.dumps(manifest))
     with pytest.raises(ValueError, match="not a complete rebuilt"):

@@ -1,4 +1,5 @@
-"""Two-level evolution, stiff integration and resumable grid storage."""
+"""Two-level and corrected evolution, stiff integration and resumable grid storage."""
+from hashlib import sha256
 from pathlib import Path
 import sys
 import numpy as np
@@ -167,6 +168,7 @@ def test_progress_monitor_while_another_process_holds_writer_open(tmp_path,monke
     marker=tmp_path/'ready';release=tmp_path/'release'
     script='''
 import sys,time
+from hashlib import sha256
 from pathlib import Path
 import cloud_grid as g
 directory,marker,release=map(Path,sys.argv[1:])
@@ -275,3 +277,538 @@ def test_retry_failed_legacy_extends_work_without_changing_manifest(tmp_path, mo
         assert table["valid_cases"].all()
         np.testing.assert_array_equal(table["solver_retried"], [False, True])
         assert table["ode_backend"][1] == "conservative/Radau+Radau"
+
+
+@pytest.mark.parametrize('alpha0,mass', [(.07, 1.), (.15, .93)])
+@pytest.mark.requires_data
+def test_annihilation_matches_paper_equations_9_and_10(monkeypatch, alpha0, mass):
+    """Isolate annihilation in both solvers; no SR or transition cancellation."""
+    n = np.array([.03, .12])
+    mu = c.a.mu_f(alpha0, 10.) * c.a.eV_to_Hz
+    alpha = alpha0 * mass
+    # Eq. 10 followed by Eq. 9, with n=N/(G M0^2), r=M/M0:
+    # dn/dt = -mu D alpha^(4 ell+10) n^2/r^2.
+    d = np.array([.011*(1-2.65*alpha), 6.5e-7*(1-1.74*alpha)])
+    expected = -mu*d*alpha**np.array([14, 18])*n/mass**2
+    state = np.r_[np.log(n), mass, .5*mass**2]
+
+    # Capture the actual reference RHS, suppressing unrelated physics.
+    captured = []
+    class Captured(Exception): pass
+    def capture(fun, *args, **kwargs):
+        captured.append(fun)
+        raise Captured()
+    def no_sr(principal, *args):
+        return np.ones(len(principal)), np.zeros(len(principal))
+    with monkeypatch.context() as scope:
+        scope.setattr(c.a, 'solve_ivp', capture)
+        scope.setattr(c.a, '_level_frequencies_and_rates', no_sr)
+        with pytest.raises(Captured):
+            c.a.evolve_figure3([], two_level=True, alpha_initial=alpha0,
+                include_scattering=False, include_gw_transitions=False,
+                t_years=np.array([.01, 1.]), progress=False)
+        reference = captured[0](0., state)
+    np.testing.assert_allclose(reference, np.r_[expected, 0., 0.], rtol=2e-14)
+
+    network = list(c._network('two_level', 'mass_quadrupole'))
+    network[3] = np.full(2, -1000.)  # SR coefficients underflow to zero.
+    for index in range(12, 17):
+        network[index] = network[index][:0]  # No bound transitions.
+    network = tuple(network)
+    aa, cc = np.array([.01, .2]), np.array([0., 1.])
+    table = np.zeros((2, 2, len(network[8])))
+    params = np.array([alpha0, mu, 0., 0., 0., 1., 1., 0.])
+    actual = c._rhs(0., state, network, aa, cc, table, params)
+    np.testing.assert_allclose(actual, np.r_[expected, 0., 0.], rtol=2e-14)
+    jac = c._jacobian(0., state, network, aa, cc, table, params)
+    np.testing.assert_allclose(jac[:2, :2], np.diag(expected), rtol=2e-14)
+
+
+@pytest.mark.requires_data
+def test_compiled_population_jacobian_matches_directional_derivative():
+    net=c._network('full','multipole')
+    aa,cc,table=c.absorption_grid(.1)
+    mu=c.a.mu_f(.1,10)*c.a.eV_to_Hz
+    params=np.array([.1,mu,1e-78,(1/np.sqrt(c.a.GN_GEV)/1e17)**4,1.,1.,1.,0.])
+    y=np.r_[np.linspace(-19,-9,33),.99,.4]
+    time=np.log(1e8*c.a.yr_to_sec)
+    jac=c._jacobian(time,y,net,aa,cc,table,params)
+    rng=np.random.default_rng(1234)
+    for _ in range(4):
+        direction=np.r_[rng.normal(size=33),0.,0.]
+        step=1e-5
+        fd=(c._rhs(time,y+step*direction,net,aa,cc,table,params)
+            -c._rhs(time,y-step*direction,net,aa,cc,table,params))/(2*step)
+        # SR contributes a large population-independent log derivative. Its
+        # subtraction limits the precision of a finite-difference check.
+        roundoff=50*np.finfo(float).eps*np.abs(c._rhs(time,y,net,aa,cc,table,params))/step
+        assert np.all(np.abs(jac@direction-fd)<2e-6*np.abs(fd)+roundoff+1e-8)
+
+
+def test_corrected_physics_manifest_rejects_changed_defaults(tmp_path):
+    import json
+    config = g.prepare(tmp_path, model="corrected", alpha=[.1], f_GeV=[1e19], chi=[.9], time_points=8)
+    assert config['engine_version'] == 5
+    assert config['physics'] == c.DEFAULT_CORRECTED_PHYSICS
+    assert config['physics']['gw_model'] == 'multipole'
+    config['physics']['gw_model'] = 'mass_quadrupole'
+    (tmp_path/'manifest.json').write_text(json.dumps(config))
+    with pytest.raises(ValueError, match='physics mismatch'):
+        g.run_shard(tmp_path, 0)
+
+
+@pytest.mark.requires_data
+def test_fused_scattering_matches_unfused_kernel_with_si_and_reverse_channels():
+    net=c._network('full','multipole')
+    aa,cc,table=c.absorption_grid(.1)
+    n=np.geomspace(1e-18,1e-3,33);seed=1e-78
+    mu=c.a.mu_f(.1,10)*c.a.eV_to_Hz
+    for chi in [.15,.9]:
+        freq,_=c.a._level_frequencies_and_rates(net[0],net[1],net[2],net[3],.099,chi,mu)
+        omega_x=freq[net[9]]+freq[net[10]]-freq[net[8]]
+        detuning=omega_x-net[11]*chi/(2*.099*(1+np.sqrt(1-chi**2)))
+        for sg,fourth in [(0.,0.),(0.,1e12),(1.,0.),(1.,1e12)]:
+            params=np.array([.1,mu,seed,fourth,sg,1.,1.,1.])
+            absorption=c.a._bilinear_same_grid(table,aa,cc,.099,chi)*detuning*mu*.1**4*sg
+            emission=net[7]*mu*.1**4*sg
+            if fourth:
+                ih,ie=net[18]
+                absorption[ih],emission[ie]=c._mixed_coefficients(absorption[ih],emission[ie],
+                    .099,mu,fourth,chi,True,net[19],.1)
+            expected=c.a._accumulate_scattering(n,seed,*net[4:7],emission,*net[8:11],
+                absorption,omega_x,net[11])
+            actual=c._fused_scattering(n,seed,freq,net,c._interpolation_cell(aa,cc,.099,chi),
+                table,params,.099,chi)
+            for result,reference in zip(actual,expected):
+                np.testing.assert_allclose(result,reference,rtol=3e-13,atol=1e-85)
+
+
+def test_scattering_groups_require_contiguous_pairs_and_distinct_destinations():
+    # Returning to (1,1) must start a new block. Coalescing those runs
+    # would change the order of the floating-point additions.
+    b = np.array([0, 2, 0, 2, 0])
+    c_in = np.array([1, 1, 1, 1, 1])
+    d_in = np.array([1, 1, 2, 1, 1])
+    empty = np.empty(0, dtype=int)
+    network = [None]*4 + [b, c_in, d_in, None, empty, empty, empty]
+    emission, absorption = c._scattering_groups(network)
+    np.testing.assert_array_equal(emission, [0, 2, 3, 5])
+    np.testing.assert_array_equal(absorption, [0])
+    b[2] = 2
+    assert c._scattering_groups(network) is None
+
+
+@pytest.mark.requires_data
+def test_grouped_corrected_rhs_and_jacobian_are_exact_after_compaction():
+    aa, cc, table = c.absorption_grid(.1)
+    network, table = c._compact_zero_absorption(c._network('full', 'multipole'), table)
+    groups = c._scattering_groups(network)
+    assert all(len(offsets) < len(network[k]) for offsets, k in zip(groups, (4, 8)))
+    mu = c.a.mu_f(.1, 5.)*c.a.eV_to_Hz
+    seed = 1./(c.a.GN_GEV*(5.*c.a.MSUN_GEV)**2)
+    rng = np.random.default_rng(100)
+    for spin, quartic, coherent in ((.03, 0., 1.), (.72, 1.e12, 0.), (.998, 1.e12, 1.)):
+        state = np.r_[rng.uniform(-200., -4., 33), .99, spin*.99**2]
+        state[0:3] = [-2., -5., c._log_population_switch(seed)-.25]
+        params = np.array([.1, mu, seed, quartic, 1., 1., coherent, 0.])
+        args = (37., state, network, aa, cc, table, params, np.log(64.), 1.4)
+        for kernel in (c._rhs, c._jacobian):
+            np.testing.assert_array_equal(kernel(*args, groups), kernel(*args, None))
+
+
+@pytest.mark.requires_data
+def test_compact_channel_lookup_keeps_signed_detuning_and_full_flux():
+    aa, cc, table = c.absorption_grid(.1)
+    net, table = c._compact_zero_absorption(c._network('full', 'multipole'), table)
+    wide = list(net)
+    for k in (4, 5, 6, 8, 9, 10, 11):
+        wide[k] = net[k].astype(np.int64)
+        wide[k].setflags(write=False)
+    assert net[11].min() < 0 < net[11].max()
+    seed = 1./(c.a.GN_GEV*(5.*c.a.MSUN_GEV)**2)
+    params = np.array([.1, c.a.mu_f(.1, 5.)*c.a.eV_to_Hz, seed, 1.e12, 1., 1., 1., 0.])
+    for spin in (.03, .95):
+        state = np.r_[np.linspace(-196., -4., 33), .98, spin*.98**2]
+        inputs = aa, cc, table, params, np.log(64.), 1.4, c._scattering_groups(net)
+        for kernel in (c._rhs, c._jacobian):
+            np.testing.assert_array_equal(kernel(37., state, net, *inputs),
+                                          kernel(37., state, tuple(wide), *inputs))
+
+
+def test_gw_grid_cache_tracks_order_and_model_and_repairs_corruption(tmp_path, monkeypatch):
+    levels = c.a.LEVELS_33[:4]
+    calculate = c.a.gw_transition_network
+    expected = calculate(levels, 'multipole')
+    calls = []
+
+    def counted(levels, model):
+        calls.append(model)
+        return calculate(levels, model)
+
+    monkeypatch.setattr(c.a, "gw_transition_network", counted)
+    for _ in range(2):
+        actual = c._grid_gw_network(levels, 'multipole', tmp_path)
+        for a, b in zip(expected, actual):
+            np.testing.assert_array_equal(a, b, strict=True)
+    assert calls == ['multipole']
+    path, = tmp_path.glob("gw_transitions_*.npz")
+    path.write_bytes(b"interrupted")
+    repaired = c._grid_gw_network(levels, 'multipole', tmp_path)
+    for a, b in zip(expected, repaired):
+        np.testing.assert_array_equal(a, b, strict=True)
+    c._grid_gw_network(levels[::-1], 'multipole', tmp_path)
+    c._grid_gw_network(levels, 'mass_quadrupole', tmp_path)
+    assert calls == ['multipole', 'multipole', 'multipole', 'mass_quadrupole']
+    assert len(list(tmp_path.glob("gw_transitions_*.npz"))) == 3
+
+
+def test_gw_grid_cache_failure_preserves_direct_network(tmp_path):
+    levels = c.a.LEVELS_33[:4]
+    directory = tmp_path / 'unavailable'
+    directory.touch()
+    with pytest.warns(RuntimeWarning, match="Could not persist GW"):
+        actual = c._grid_gw_network(levels, 'multipole', directory)
+    for a, b in zip(c.a.gw_transition_network(levels, 'multipole'), actual):
+        np.testing.assert_array_equal(a, b, strict=True)
+
+
+def test_cloud_endpoint_checks_cover_linear_tail_dense_samples_and_nonfinite_values():
+    lower = np.array([-231.01, -231.02])
+    y = np.array([-4., -230., .99, .8])
+    limits = (lower, -230., 4., 1.4)
+    assert c._check_cloud_state(y, *limits)
+    y[1] = -230.5
+    assert not c._check_cloud_state(y, *limits)
+    for i, value in ((0, np.nan), (0, 4.1), (1, -231.03), (1, -np.inf), (2, .05),
+                     (2, 1.4), (2, np.nan), (3, .99), (3, np.nan), (3, -np.inf)):
+        invalid = y.copy()
+        invalid[i] = value
+        with pytest.raises(RuntimeError, match='Accepted state'):
+            c._check_cloud_state(invalid, *limits)
+        with pytest.raises(RuntimeError, match='Accepted state'):
+            c._check_cloud_output(np.column_stack((y, invalid, y)), *limits)
+
+
+@pytest.mark.parametrize('count', [2, 33])
+@pytest.mark.parametrize('quartic', [0., 1e12])
+def test_zero_absorption_compaction_keeps_fluxes_and_jacobian(count, quartic):
+    levels = c.a.LEVELS_33[:count]
+    empty = np.empty(0, dtype=np.int64)
+    network = (
+        np.array([level.n for level in levels]),
+        np.array([level.ell for level in levels]),
+        np.array([level.m for level in levels]), np.zeros(count),
+        np.array([0]), np.array([1]), np.array([1]), np.array([2e-5]),
+        np.array([0, 1, 1]), np.array([1, 0, 1]), np.array([1, 0, 0]),
+        np.array([2, 0, -1]), empty, empty, np.empty(0),
+        np.empty(0, dtype=np.bool_), empty, np.zeros(count),
+        np.array([1, 0]), .6,
+    )
+    aa = np.array([.09, .11])
+    cc = np.array([.1, .9])
+    table = np.zeros((2, 2, 3), dtype=np.float32)
+    table[0, 1, 2] = .11
+    for array in (*network[:-1], table):
+        array.setflags(write=False)
+
+    compacted, small_table = c._compact_zero_absorption(network, table)
+    assert len(compacted[8]) == 2
+    assert compacted[18].tolist() == [0, 0]
+    np.testing.assert_array_equal(small_table, table[:, :, 1:])
+    assert not small_table.flags.writeable
+    again, same_table = c._compact_zero_absorption(network, table)
+    assert again is compacted and same_table is small_table
+
+    # The zero gravitational contact column contributes for finite f. The
+    # last column is nonzero only at one node but contributes in this cell.
+    params = np.array([.1, 1., 1e-78, quartic, 1., 1., 1., 0.])
+    state = np.r_[np.linspace(-12., -6., count), .99, .72]
+    for kernel in (c._rhs, c._jacobian):
+        original = kernel(6., state, network, aa, cc, table, params)
+        result = kernel(6., state, compacted, aa, cc, small_table, params)
+        np.testing.assert_array_equal(result, original)
+
+    updated = table.copy()
+    updated[1, 0, 0] = .12
+    updated.setflags(write=False)
+    restored_network, restored_table = c._compact_zero_absorption(network, updated)
+    assert restored_network is network and restored_table is updated
+
+
+@pytest.mark.requires_data
+def test_normalized_absorption_table_scales_to_direct_coefficients():
+    alpha=.1;mu_eV=c.a.mu_f(alpha,10)
+    channels=[ch for ch in c.load_channels() if max(ch.b,ch.c,ch.d)<2]
+    aa=np.array([.095,.1]);cc=np.array([.7,.9])
+    _,direct=c.a.build_absorption_rate_grid(channels,c.a.LEVELS_33[:2],aa,cc,
+        alpha,mu_eV,progress=False)
+    _,normalized=c.a.build_absorption_rate_grid(channels,c.a.LEVELS_33[:2],aa,cc,
+        1.,1/c.a.eV_to_Hz,progress=False,factor_out_detuning=True)
+    assert (normalized>=0).all()
+    for i,alpha_at_node in enumerate(aa):
+        for j,chi in enumerate(cc):
+            frequencies=[c.a._frequency(level,alpha_at_node,chi) for level in c.a.LEVELS_33[:2]]
+            horizon=chi/(2*alpha_at_node*(1+np.sqrt(1-chi**2)))
+            detuning=np.array([frequencies[ch.c]+frequencies[ch.d]-frequencies[ch.b]-ch.m_x*horizon
+                               for ch in channels if ch.kind=='absorption'])
+            expected=normalized[i,j]*detuning*(mu_eV*c.a.eV_to_Hz)*alpha**4
+            np.testing.assert_allclose(direct[i,j],expected,rtol=1e-12,atol=1e-80)
+
+
+@pytest.mark.requires_data
+def test_compiled_gravitational_rhs_matches_reference_equations(monkeypatch):
+    aa,cc,table=c.absorption_grid(.1)
+    mu=c.a.mu_f(.1,10)*c.a.eV_to_Hz
+    captured=[]
+    class Captured(Exception):pass
+    def capture(fun,*args,**kwargs):
+        captured.append(fun)
+        raise Captured()
+    monkeypatch.setattr(c.a,'solve_ivp',capture)
+    with pytest.raises(Captured):
+        c.a.evolve_figure3(c.load_channels(),progress=False,
+            t_years=np.array([.01,1e10]),
+            prepared_rate_grid=(aa,cc,table.astype(float)*mu*.1**4),
+            prepared_rate_grid_is_prefactor=True)
+    net=c._network('full','multipole')
+    seed=1/(c.a.GN_GEV*(10*c.a.MSUN_GEV)**2)
+    parameters=np.array([.1,mu,seed,0.,1.,1.,1.,0.])
+    for chi in [.25,.6,.9]:
+        y=np.r_[np.linspace(-25,-10,33),.99,chi*.99**2]
+        time=np.log(1e8*c.a.yr_to_sec)
+        expected=captured[0](time,y)
+        actual=c._rhs(time,y,net,aa,cc,table,parameters)
+        np.testing.assert_allclose(actual,expected,rtol=2e-12,atol=1e-10)
+
+
+@pytest.mark.requires_data
+def test_physical_horizon_zero_controls_real_channel_rhs_and_jacobian():
+    from scipy.optimize import brentq
+
+    channel=next(ch for ch in c.load_channels()
+                 if (ch.b,ch.c,ch.d,ch.kind)==(2,1,1,'absorption'))
+    assert channel.m_x==channel.ell_x==1
+    alpha0,alpha=.2,.196
+    aa=np.linspace(.65*alpha0,1.025*alpha0,16)
+    cc=np.linspace(1e-7,.95,56)
+    arguments=([channel],c.a.LEVELS_33,aa,cc,1.,1/c.a.eV_to_Hz)
+    _,signed=c.a.build_absorption_rate_grid(*arguments,progress=False,use_numba=False)
+    _,prefactor=c.a.build_absorption_rate_grid(*arguments,progress=False,
+                                               factor_out_detuning=True)
+    assert (prefactor>0).all()
+    b,spawn=channel.b,channel.c
+
+    def partner_frequency(chi):
+        bound=c.a.LEVELS_33
+        return 2*c.a._frequency(bound[spawn],alpha,chi)-c.a._frequency(bound[b],alpha,chi)
+
+    def detuning(chi):
+        return partner_frequency(chi)-chi/(2*alpha*(1+np.sqrt(1-chi**2)))
+
+    root=brentq(detuning,.67,.69)
+    assert root==pytest.approx(.6780171245018932,abs=1e-12)
+    old_sign_test=.6782438358657079
+    assert c.a._bilinear_same_grid(signed.astype(np.float32),aa,cc,alpha,old_sign_test)[0]>0
+    assert detuning(old_sign_test)<0
+
+    # Isolate this real self-scattering channel while retaining the normal
+    # horizon state, population derivatives, and black-hole flux weights.
+    network=list(c._network('full','multipole'))
+    network[3]=np.full(len(network[0]),-1000.)
+    for index in range(4,8):
+        network[index]=network[index][:0]
+    column=np.flatnonzero((network[8]==b)&(network[9]==spawn)&(network[10]==spawn))[0]
+    for index in range(8,12):
+        network[index]=network[index][column:column+1]
+    network=tuple(network)
+    population=np.full(len(network[0]),.01)
+    population[b]=.04
+    seed=.005
+    parameters=np.array([alpha0,1.,seed,0.,1.,0.,0.,0.])
+    mass=alpha/alpha0
+    for chi in (root-2e-4,root,old_sign_test):
+        y=np.r_[np.log(population),mass,chi*mass**2]
+        coefficient=c.a._bilinear_same_grid(prefactor,aa,cc,alpha,chi)[0]*alpha0**4*detuning(chi)
+        forward=population[spawn]**2*(population[b]+seed)
+        reverse=population[b]*(population[spawn]+seed)**2
+        rate=coefficient*(forward if chi<=root else reverse)
+        expected=np.zeros(len(y))
+        expected[[b,spawn,-2,-1]]=rate*np.array([
+            1/population[b],-2/population[spawn],alpha0*partner_frequency(chi),1.,
+        ])
+        rhs=c._rhs(0.,y,network,aa,cc,prefactor,parameters)
+        np.testing.assert_allclose(rhs,expected,rtol=1e-10,atol=1e-27)
+        horizon=partner_frequency(chi)-detuning(chi)
+        assert rhs[-2]-alpha0*horizon*rhs[-1]>=-1e-34
+        jac=c._jacobian(0.,y,network,aa,cc,prefactor,parameters)
+        for idx in (b,spawn):
+            step=np.zeros(len(y))
+            step[idx]=1e-5
+            fd=(c._rhs(0.,y+step,network,aa,cc,prefactor,parameters)
+                -c._rhs(0.,y-step,network,aa,cc,prefactor,parameters))/(2*step[idx])
+            np.testing.assert_allclose(jac[:,idx],fd,rtol=1e-9,atol=1e-27)
+
+
+@pytest.mark.requires_data
+def test_trajectory_cache_and_physical_normalization(tmp_path):
+    options=dict(alpha_initial=.1,chi_initial=.9,f_GeV=1e15,
+        t_years=np.geomspace(.01,1e10,100))
+    first=c.solve_cloud_cached(cache_directory=tmp_path,**options)
+    second=c.solve_cloud_cached(cache_directory=tmp_path,**options)
+    assert not first['cache_hit'] and second['cache_hit']
+    np.testing.assert_array_equal(first['qc'],second['qc'])
+    np.testing.assert_allclose(first['qc'],.1*first['occupation']/first['mass_ratio'])
+    assert first['stop_reason']=='final_time'
+    path,=tmp_path.glob('cloud_*.npz')
+    with np.load(path) as saved:
+        payload=dict(saved)
+    payload['qc']=np.zeros_like(payload['qc'])
+    np.savez_compressed(path,**payload)
+    recovered=c.solve_cloud_cached(cache_directory=tmp_path,**options)
+    assert not recovered['cache_hit']
+    np.testing.assert_array_equal(first['qc'],recovered['qc'])
+    assert c.solve_cloud_cached(cache_directory=tmp_path,**options)['cache_hit']
+
+
+@pytest.mark.parametrize("budget", [{}, {"max_nfev": 2048, "max_runtime_s": 60.}])
+def test_corrected_retry_preserves_accuracy_and_honors_explicit_budget(tmp_path, monkeypatch, budget):
+    import h5py
+
+    g.prepare(tmp_path, model="corrected", alpha=[.1], f_GeV=[1e15], chi=[.9],
+              time_points=8, shards=1, options=budget)
+    attempts = []
+
+    def exhausted(**options):
+        attempts.append(options)
+        raise RuntimeError("Solver work/time budget exceeded; case not accepted")
+
+    monkeypatch.setattr(g, "solve_cloud", exhausted)
+    assert g.run_shard(tmp_path, 0)["new_failures"] == 1
+    assert g.run_shard(tmp_path, 0, retry_failed=True)["failed"] == 1
+    retry = attempts[1]
+    assert (retry["method"], retry["rtol"], retry["atol"], retry["max_step"]) == (
+        "stiff_radau", 5.e-6, 5.e-9, .04)
+    assert retry["max_nfev"] == budget.get("max_nfev", 12_000_000)
+    assert retry["max_runtime_s"] == budget.get("max_runtime_s", 3*3600.)
+    with h5py.File(tmp_path/"shard_0000.h5") as shard:
+        assert shard["valid_output_count"][0] == 0
+        assert np.isnan(shard["results"][0]).all()
+
+
+def test_absorption_cache_is_keyed_by_exact_channel_input(tmp_path, monkeypatch):
+    import pickle
+
+    path = tmp_path / f'qc_auger_channels_v{c.a.CHANNEL_CACHE_VERSION}.pkl'
+
+    def coefficients(channels, levels, alpha, chi, *args, **kwargs):
+        return None, np.full((len(alpha), len(chi), len(channels)), channels[0].epsilon)
+
+    monkeypatch.setattr(c.a, 'build_absorption_rate_grid', coefficients)
+    outputs = []
+    digests = []
+    for epsilon in (.125, .25):
+        payload = pickle.dumps([c.a.Channel(1, 0, 0, epsilon, 0, 0, 'absorption')])
+        path.write_bytes(payload)
+        digest = sha256(payload).hexdigest()
+        digests.append(digest)
+        _, _, table = c.absorption_grid(.1, cache_directory=tmp_path, n_alpha=2, n_chi=2,
+                                        channel_sha256=digest)
+        outputs.append(table[0, 0, 0])
+    assert outputs == [.125, .25]
+    assert len(list(tmp_path.glob('cloud_absorption_*.npz'))) == 2
+    with pytest.raises(ValueError, match='Auger channel cache SHA-256 mismatch'):
+        c.absorption_grid(.1, cache_directory=tmp_path, n_alpha=2, n_chi=2,
+                          channel_sha256=digests[0])
+    _, _, latest=c.absorption_grid(.1,cache_directory=tmp_path,n_alpha=2,n_chi=2,
+                                 channel_sha256=digests[-1])
+    for derived in tmp_path.glob('cloud_absorption_*.npz'):
+        with np.load(derived) as saved:
+            payload=dict(saved)
+        payload['table']=np.zeros_like(payload['table'])
+        np.savez_compressed(derived,**payload)
+    _, _, repaired=c.absorption_grid(.1,cache_directory=tmp_path,n_alpha=2,n_chi=2,
+                                   channel_sha256=digests[-1])
+    np.testing.assert_array_equal(latest,repaired)
+    assert not repaired.flags.writeable
+    for derived in tmp_path.glob('cloud_absorption_*.npz'):
+        archive=derived.read_bytes()
+        derived.write_bytes(archive[:len(archive)//2])
+    _, _, repaired=c.absorption_grid(.1,cache_directory=tmp_path,n_alpha=2,n_chi=2,
+                                   channel_sha256=digests[-1])
+    np.testing.assert_array_equal(latest,repaired)
+
+
+def test_trajectory_digest_is_checked_even_on_cache_hit(tmp_path,monkeypatch):
+    channel_path=tmp_path/'channels.pkl'
+    first_bytes,second_bytes=b'first payload',b'other payload'
+    channel_path.write_bytes(first_bytes)
+    monkeypatch.setattr(c,'_channel_cache_path',lambda cache_directory=None:channel_path)
+    cache=tmp_path/'trajectories'
+    calls=[]
+
+    def fake_solve(**options):
+        calls.append(options['channel_sha256'])
+        return dict(time_years=np.array([1.,2.]),mu_times=np.array([1.,2.]),
+            occupation=np.array([[0.,0.]]),qc=np.array([[0.,0.]]),qc_total=np.array([0.,0.]),
+            mass_ratio=np.array([1.,1.]),chi=np.array([.9,.9]),alpha=np.array([.1,.1]),
+            levels=np.array(['211']),mu_eV=1.,nfev=0,njev=0,nlu=0,valid_output_count=2,
+            runtime_s=0.,stop_reason='final_time',
+            physics={'engine_version':c.ENGINE_VERSION,'channel_sha256':calls[-1]})
+
+    monkeypatch.setattr(c,'solve_cloud',fake_solve)
+    first=c.solve_cloud_cached(cache_directory=cache,channel_sha256=sha256(first_bytes).hexdigest())
+    assert c.solve_cloud_cached(cache_directory=cache,channel_sha256=first['physics']['channel_sha256'])['cache_hit']
+    channel_path.write_bytes(second_bytes)
+    with pytest.raises(ValueError,match='Auger channel cache SHA-256 mismatch'):
+        c.solve_cloud_cached(cache_directory=cache,channel_sha256=first['physics']['channel_sha256'])
+    assert not c.solve_cloud_cached(cache_directory=cache,channel_sha256=sha256(second_bytes).hexdigest())['cache_hit']
+    assert len(set(calls))==len(calls)==2
+
+
+@pytest.mark.requires_data
+@pytest.mark.parametrize("alpha, n322, spin", [
+    (.05, 1.206e-7, .1957), (.10, 2.596e-4, .1942),
+    (.15, 5.898e-4, .2869), (.20, 3.978e-4, .3760),
+])
+def test_foster_rodd_pure_gravity_anchors(alpha, n322, spin):
+    """Approximate traced values from arXiv:2611.18833v1, Figs. 3 and S1.
+
+    These are checkpoints for the gravitational cascade. The allowed offsets
+    include the local rate approximations as well as plot-reading uncertainty.
+    """
+    r = c.solve_cloud(alpha_initial=alpha, chi_initial=.9, mass_initial_msun=10.,
+                      f_GeV=np.inf, t_years=[1.e-5, 1.e5, 1.e8, 1.e10])
+    assert r["stop_reason"] == "final_time"
+    assert r["occupation"][1, -1] == pytest.approx(n322, rel=.10, abs=0.)
+    assert r["chi"][-1] == pytest.approx(spin, abs=.001)
+    if alpha == .1:
+        assert r["occupation"][0, 1] == pytest.approx(5.168e-4, rel=.05)
+        assert r["occupation"][1, 2] == pytest.approx(6.949e-4, rel=.04)
+
+
+@pytest.mark.slow
+@pytest.mark.requires_data
+def test_published_322_regrowth_matches_direct_evolution(tmp_path):
+    """Exercise a real cell around Fig. 3 at the production time resolution."""
+    import fast_rates as rates
+
+    cfg = g.prepare(tmp_path/"template", model="corrected")
+    axes = cfg["axes"]
+    i = np.searchsorted(axes["alpha"], .1)
+    j = np.searchsorted(-np.array(axes["chi"]), -.9)
+    folder = tmp_path/"cell"
+    cell = g.prepare(folder, model="corrected", alpha=axes["alpha"][i-1:i+1],
+                     chi=axes["chi"][j-1:j+1], f_GeV=axes["f_GeV"][:2],
+                     mu_times=cfg["mu_times"], shards=2, pin_channels=True)
+    for shard in range(2):
+        assert g.run_shard(folder, shard)["failed"] == 0
+    data = rates.prepare_cloud_qc_tab_data(g.publish(folder, tmp_path/"packed"))
+    ages = np.unique(np.r_[np.geomspace(3e7, 1.2e8, 101), 1e8])
+    direct = c.solve_cloud(t_years=np.r_[1.e-5, ages], f_GeV=1.e19,
+                           channel_sha256=cell["auger_channels_sha256"])
+    values = np.array([rates._cloud_evolution_at_age(t, c.a.mu_f(.1, 10.), .1,
+                       1.e19, .9, *data[:11], True) for t in ages])
+    assert values[:, 4].all() and direct["stop_reason"] == "final_time"
+    err = np.abs(values[:, 1] / direct["qc"][1, 1:] - 1.)
+    assert err[np.searchsorted(ages, 1e8)] < .02
+    assert np.median(err) < .02

@@ -24,7 +24,8 @@ def preview_project(tmp_path):
     (project / 'scripts').mkdir(parents=True)
     for source in (ROOT / 'scripts').glob('*.py'):
         shutil.copy2(source, project / 'scripts' / source.name)
-    for name in ('cluster/launch_cloud_grid.slurm', 'cluster/slurm_mail.sh', 'data/input/manifest.json'):
+    for name in ('cluster/launch_cloud_grid.slurm', 'cluster/slurm_mail.sh', 'data/input/manifest.json',
+                 'cluster/launch_balanced_cloud_grid.sh', 'cluster/submission_lock.sh'):
         destination = project / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, destination)
@@ -138,9 +139,30 @@ def test_preview_rejects_unknown_model_before_printing_any_commands(preview_proj
     before = set(project.rglob('*'))
     result = subprocess.run(['bash', 'cluster/launch_cloud_grid.slurm', 'submit', 'unknown'],
                             cwd=project, env=env, capture_output=True, text=True)
-    assert result.returncode and 'Choose legacy or historical' in result.stderr
+    assert result.returncode and 'Choose both, legacy, corrected or historical' in result.stderr
     assert 'sbatch ' not in result.stdout
     assert set(project.rglob('*')) == before
+
+
+@pytest.mark.parametrize("action,model", [("submit", "both"), ("balanced", "corrected")])
+def test_corrected_preview_checks_channels_before_submission(preview_project, action, model):
+    project, env = preview_project
+    env["QC_PILOT"] = "1"
+    args = ["bash", "cluster/launch_cloud_grid.slurm", action, model]
+    missing = subprocess.run(args, cwd=project, env=env, capture_output=True, text=True)
+    assert missing.returncode and "qc_auger_channels_v8.pkl" in missing.stderr + missing.stdout
+    assert "sbatch " not in missing.stdout
+    channels = Path("data/input/cloud/qc_auger_channels_v8.pkl")
+    if not (ROOT / channels).exists():
+        pytest.skip("Requires the checksummed Auger input")
+    (project / channels.parent).mkdir(parents=True)
+    shutil.copy2(ROOT / channels, project / channels)
+    result = subprocess.run(args, cwd=project, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.count("sbatch ") == (4 if model == "both" else 2)
+    assert "_pilot/corrected" in result.stdout
+    assert ("_pilot/legacy" in result.stdout) == (model == "both")
+    assert not (project / "runs").exists()
 
 
 def test_default_pilot_submits_one_dependent_merge(tmp_path):

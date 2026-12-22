@@ -1,19 +1,18 @@
 #!/bin/bash
 # Shared by the rate submitter, Slurm workers and summary packer.
 select_rate_inputs() {
-    local stem
+    local version stem
     QC_REBUILD_MODEL="${QC_REBUILD_MODEL:-}"
     if [[ ${CLOUD_CAPTURE_HISTORICAL:-} != 1 || -n "$QC_REBUILD_MODEL" ]]; then
         QC_REBUILD_MODEL=${QC_REBUILD_MODEL:-legacy}
-        if [[ "$QC_REBUILD_MODEL" != legacy ]]; then
-            echo "ERROR: QC_REBUILD_MODEL must be legacy." >&2
-            return 2
-        fi
-        QC_TABLE_VARIANT=original
-        QC_TAG=qcl2cv2
+        case "$QC_REBUILD_MODEL" in
+            legacy) QC_TABLE_VARIANT=original; QC_TAG=qcl2cv2; version=2 ;;
+            corrected) QC_TABLE_VARIANT=corrected; QC_TAG=qca5cv2; version=5 ;;
+            *) echo "ERROR: QC_REBUILD_MODEL must be legacy or corrected." >&2; return 2 ;;
+        esac
         GRID_ROOT="${GRID_ROOT:-$PROJECT/data/output/qc_rebuild_v5_15gyr}"
         if [[ "$GRID_ROOT" != /* ]]; then GRID_ROOT="$PROJECT/$GRID_ROOT"; fi
-        QC_TABLE="$GRID_ROOT/download/qc_table_alpha_f_chi_legacy_v2.npz"
+        QC_TABLE="$GRID_ROOT/download/qc_table_alpha_f_chi_${QC_REBUILD_MODEL}_v${version}.npz"
         RESULTS_DIR="$PROJECT/data/output/responses_coulomb_v2"
         export QC_REBUILD_MODEL GRID_ROOT
         return 0

@@ -43,9 +43,9 @@ contains 303,552 trajectories. Both encounter states use regular Coulomb
 waves. The cloud figures and all 14 O4 rate scans use this same model.
 
 The grid identifier is `legacy` v2 and the matching scan tag is `qcl2cv2`.
-The [optional Auger calculation](examples/README.md#optional-auger-calculation)
-can be run independently. The paper figures and rates use the conservative
-two-level solver.
+This checkout also supports the [corrected v5 network](docs/notebooks.md#corrected-v5)
+for evolution, grid generation and rates. It uses its own 33-level grid
+and scan tag `qca5cv2`. The published v0.1.0 summaries use `legacy` v2.
 To reproduce a contour, use the [scan summaries and posterior limits](docs/notebooks.md#rerun-with-rebuilt-tables).
 To recompute the scans, see the [Slurm guide](cluster/README.md#rate-scans).
 

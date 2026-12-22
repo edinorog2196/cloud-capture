@@ -11,6 +11,7 @@ from numba import get_num_threads, set_num_threads
 from rate_numerics import seed_monte_carlo
 
 import fast_rates as rates
+from cloud_evolution import DEFAULT_CORRECTED_PHYSICS
 from detection_scan_summary import (
     JOINT_DETECTION_RATE_FIELDS, build_parser, detection_summary_path, detection_summary_xi_rescale,
     inspect_detection_summary, load_expected_scan_grid, pack_detection_summary, unpack_detection_summary,
@@ -248,7 +249,21 @@ REBUILT_INPUTS = {
 }
 
 
+CORRECTED_INPUTS = {
+    "cloud_qc_table_sha256": "a" * 64,
+    "cloud_qc_reader_version": 5,
+    "cloud_qc_model": "corrected",
+    "cloud_qc_model_version": 5,
+    "cloud_qc_physics": DEFAULT_CORRECTED_PHYSICS,
+    "auger_channels_sha256": runner.REBUILT_AUGER_CHANNELS_SHA256,
+    "kernel_fingerprint_sha256": "b" * 64,
+    "kernel_continuum_version": runner.REBUILT_CONTINUUM_VERSION,
+}
+
+
 @pytest.mark.parametrize("changed", [
+    {"cloud_qc_physics": DEFAULT_CORRECTED_PHYSICS | {"gw_model": "mass_quadrupole"}},
+    {"auger_channels_sha256": "e" * 64},
     {"cloud_qc_table_sha256": "c" * 64},
     {"kernel_fingerprint_sha256": "d" * 64},
     {"cloud_qc_model": "other"},
@@ -258,7 +273,7 @@ REBUILT_INPUTS = {
      "kernel_continuum_version": None},
 ])
 def test_cannot_pack_mixed_cloud_inputs(tmp_path, changed):
-    for name, inputs in (("first", REBUILT_INPUTS), ("second", REBUILT_INPUTS | changed)):
+    for name, inputs in (("first", CORRECTED_INPUTS), ("second", CORRECTED_INPUTS | changed)):
         write_rate_archive(tmp_path / name, rates.DetectionRateResult._fields,
                            schema=rates.DETECTION_RUN_SCHEMA_VERSION, detectors=inputs)
     output = tmp_path / "combined.npz"
@@ -267,7 +282,7 @@ def test_cannot_pack_mixed_cloud_inputs(tmp_path, changed):
     assert not output.exists()
 
 
-@pytest.mark.parametrize("inputs", [{}, REBUILT_INPUTS])
+@pytest.mark.parametrize("inputs", [{}, REBUILT_INPUTS, CORRECTED_INPUTS])
 def test_packed_cloud_input_metadata_round_trips(tmp_path, capsys, inputs):
     for name in ("first", "second"):
         write_rate_archive(tmp_path / name, rates.DetectionRateResult._fields,

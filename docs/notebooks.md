@@ -6,6 +6,8 @@ and an external LaTeX installation. Reusable functions live in `scripts/`.
 All notebooks import the editable `cloud_capture` package. Repeat the editable
 installation when upgrading an older checkout, then restart the kernel.
 
+On macOS with BasicTeX, install `type1cm`, `cm-super` and `dvipng` in the
+active TeX distribution. Restart the kernel after changing TeX installations.
 The shared plotting style uses Computer Modern Roman for both plain text
 and roman math. Write titles and labels in ordinary text, with only the
 mathematical expressions inside `$...$`. The examples use Matplotlib's
@@ -32,10 +34,10 @@ to the installed checkout. Edit them in the notebook if your files are elsewhere
 
 | Notebook | Where to select inputs |
 |---|---|
-| `rate_analysis.ipynb` | Set `QC_PATH`, `RESPONSE_DIR` and `SUMMARY_DIR` in the first code cell. |
+| `rate_analysis.ipynb` | Set `QC_MODEL`, `QC_DIR`, `RESPONSE_DIR` and `SUMMARY_DIR` in the first code cell. |
 | `cloud_evolution.ipynb` | Set `TABLE_DIR` and `TABLE_MODEL` under **Plot a downloaded cloud table**. |
 | `plot_transfer_results.ipynb` | Set `results_dir` in the first code cell. |
-| `02_rates_and_exclusions.ipynb` | Set `QC_PATH` and `RESPONSE_DIR` in the first code cell. The example computes its own small scan on first use. |
+| `02_rates_and_exclusions.ipynb` | Set `QC_MODEL`, `QC_DIR` and `RESPONSE_DIR` in the first code cell. The example computes its own small scan on first use. |
 
 The default grid directory is `data/output/qc_rebuild_v5_15gyr_faec35e/download/`.
 Keep the matching `.npz.sha256` beside the grid. The default response library
@@ -49,10 +51,29 @@ released table, six samples per axis, dominant-mode display and
 produce a separate plot under the table fingerprint. The last section
 directly integrates the 20 solar mass example.
 
+## Corrected v5
+
+Use this checkout for corrected runs. The v0.1.0 release contains the
+two-level results. Keep the two models' grids and summaries separate.
+
+- Set `TABLE_MODEL = 'corrected'` in `cloud_evolution.ipynb` for saved curves.
+  Put `qc_table_alpha_f_chi_corrected_v5.npz` and its `.npz.sha256` sidecar
+  in `TABLE_DIR`. The grid PDF goes in a fingerprinted directory.
+- The last cell independently evolves all 33 levels at 20 solar masses
+  and displays the 211 and 322 fractions. This direct calculation needs
+  the [v8 channel cache](data.md#rebuild-the-cloud-tables). It writes
+  `two_level_SR_self_interaction_corrected.pdf` alongside the paper plot.
+- Set `QC_MODEL = "corrected"` in the laptop rate example or rate notebook.
+  Both read the same regular Coulomb v2 responses. The example computes
+  its own rates. The rate notebook needs matching `qca5cv2` summaries for
+  the selected scans. Use the [rate launcher](../cluster/README.md#rate-scans)
+  with `QC_REBUILD_MODEL=corrected` to produce them. Changing the notebook
+  selector cannot convert existing `qcl2cv2` rates or exclusions.
+
 ## Historical reproduction
 
 For [archived inputs](data.md#historical-data), set `HISTORICAL=True` in
-the transfer or rate notebook, including the laptop rate example. Store the
+the transfer notebook or `QC_MODEL = "historical"` in either rate notebook. Store the
 archived summaries in `data/output/historical/rates_summaries/`. The saved-grid
 viewer uses `TABLE_MODEL='historical'`. The rebuilt two-level v2 grid uses the
 regular Coulomb v2 responses and the default `HISTORICAL=False`.

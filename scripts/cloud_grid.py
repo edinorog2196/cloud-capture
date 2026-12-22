@@ -23,31 +23,40 @@ if __package__:
     from . import cloud_grid_pack as pack_io
     from .cloud_evolution import (
         CONSERVATIVE_TWO_LEVEL_STRONG_COUPLING_F, CONSERVATIVE_TWO_LEVEL_VERSION,
+        DEFAULT_CORRECTED_PHYSICS, ENGINE_VERSION,
+        channel_cache_sha256, corrected_solver_method, solve_cloud,
     )
     from .cloud_grid_legacy import solve_parameter_table
     from .cloud_sampling import DEFAULT_QC_MAX_AGE_YR, SAMPLING, dense_times, retain_samples
-    from .core import chi_saturated, mu_f
+    from .core import Enlm_over_mu, chi_saturated, eV_to_Hz, mu_f, yr_to_sec
     from .data_io import file_sha256
 else:
     import cloud_grid_pack as pack_io
     from cloud_evolution import (
         CONSERVATIVE_TWO_LEVEL_STRONG_COUPLING_F, CONSERVATIVE_TWO_LEVEL_VERSION,
+        DEFAULT_CORRECTED_PHYSICS, ENGINE_VERSION,
+        channel_cache_sha256, corrected_solver_method, solve_cloud,
     )
     from cloud_grid_legacy import solve_parameter_table
     from cloud_sampling import DEFAULT_QC_MAX_AGE_YR, SAMPLING, dense_times, retain_samples
-    from core import chi_saturated, mu_f
+    from core import Enlm_over_mu, chi_saturated, eV_to_Hz, mu_f, yr_to_sec
     from data_io import file_sha256
 
 COLUMNS=('qc211','qc322','qc_total','chi','alpha','eps211','eps322')
 AXES=('alpha','f_GeV','chi','mass_msun')
-MODEL_VERSIONS = {'legacy': CONSERVATIVE_TWO_LEVEL_VERSION, 'historical': 1}
+MODEL_VERSIONS = {'legacy': CONSERVATIVE_TWO_LEVEL_VERSION, 'corrected': ENGINE_VERSION, 'historical': 1}
 _LEGACY_REUSE_BYTES = 64 * 1024**2
 
 
 def production_axes(model, alpha_max=.2):
-    """Return the two-level production axes or the historical paper grid.
-    Retain the original alpha and spin nodes. Refine log-alpha above 0.03
-    and include the benchmark couplings 0.05, 0.10 and 0.15.
+    """Return the shared input grid for paired rate scans, or the paper archive axes.
+
+    Use every production decay constant. For the corrected model add three
+    log midpoints across the observed quartic interference feature.
+    Halve the log-alpha intervals above
+    0.03, where 322 growth and finite-f interference compete within the age
+    window. Preserve the old alpha and spin nodes and include the benchmark
+    points from Foster and Rodd (arXiv:2611.18833), Figs. 3 and S1.
     """
     if model not in MODEL_VERSIONS:
         raise ValueError('Unknown cloud model')
@@ -61,6 +70,9 @@ def production_axes(model, alpha_max=.2):
     anchors = np.array([.05, .10, .15])
     alpha = np.unique(np.r_[alpha, mid, anchors[anchors < alpha_max]])
     f = np.logspace(19, 15, 64)
+    if model == 'corrected':
+        mid_f = np.sqrt(f[:-1]*f[1:])
+        f = np.sort(np.r_[f, mid_f[(mid_f >= 4.5e16) & (mid_f <= 6.9e16)]])[::-1]
     return alpha, f, np.sort(np.r_[spin, .9])[::-1]
 
 
@@ -82,7 +94,7 @@ def notebook_time_axis(alpha, reference_mass=5., t_range_yr=(.01, DEFAULT_QC_MAX
 def _source_id():
     """Identify the solver and checkpoint implementation used for this grid."""
     files = ('cloud_evolution.py','cloud_grid.py','cloud_grid_legacy.py','cloud_legacy_dop.py',
-             'cloud_sampling.py','cloud_qc.py','core.py',
+             'cloud_sampling.py','cloud_qc.py','qc_auger.py','core.py',
              'cloud_grid_pack.py','cloud_legacy_refine.py')
     return {name: file_sha256(Path(__file__).with_name(name)) for name in files}
 
@@ -90,8 +102,10 @@ def _source_id():
 def _pilot_grid(model, alpha_max, age_range):
     """Select production nodes and keep the full clock, including known stiff rows."""
     axes = production_axes(model, alpha_max)
-    # The stiff production point is case 201067.
-    hard_point = {'legacy': (.081, 3.87e16, .514),
+    # Targets select corrected case 314345 and legacy case 201067 on the
+    # production axes. Nearby parameter combinations exercise the other branches.
+    hard_point = {'corrected': (.194, 1.e15, .373),
+                  'legacy': (.081, 3.87e16, .514),
                   'historical': (.1, 1.e15, .05)}[model]
     selected = {}
     for name, axis, easy, hard in zip(AXES[:3], axes, (.05, 1.e19, .9), hard_point):
@@ -101,9 +115,18 @@ def _pilot_grid(model, alpha_max, age_range):
     return selected
 
 
+def _corrected_physics(options):
+    """Resolve the physical choices recorded in each corrected manifest."""
+    options = options or {}
+    if 'quartic_closure' in options:
+        raise ValueError('The quartic closure is fixed by the engine version')
+    return {name: options.get(name, default)
+            for name, default in DEFAULT_CORRECTED_PHYSICS.items()}
+
+
 def check_timing_source(older, current, path):
     """Timing hints must refer to exactly the same case order and model."""
-    for field in ('layout', 'cloud_model', 'engine_version',):
+    for field in ('layout', 'cloud_model', 'engine_version', 'physics', 'auger_channels_sha256'):
         if older.get(field) != current.get(field):
             raise ValueError(f'Timing source has incompatible {field}: {path}')
     for axis in AXES:
@@ -161,7 +184,7 @@ def _check_partition(config):
 
 def prepare(directory, *, alpha=None, f_GeV=None, chi=None, alpha_max=.2,
             Mbh_initial_reference=5., t_range_yr=(.01,DEFAULT_QC_MAX_AGE_YR), time_points=512,
-            mu_times=None, shards=480, options=None, model='legacy',
+            mu_times=None, shards=480, options=None, model='legacy', pin_channels=False,
             dry_run=False, timing_root=None):
     r"""Prepare a notebook-layout manifest for the selected cloud model.
 
@@ -169,15 +192,22 @@ def prepare(directory, *, alpha=None, f_GeV=None, chi=None, alpha_max=.2,
     $\mu=\alpha_i/(GM_i)$ and each row's cutoff $\tau_{\rm max}=\mu t_{\rm max}$.
     The columns store $\varepsilon_s=N_s/(GM_i^2)$, $\chi(t)$ and $\alpha(t)$,
     so $q_{c,s}=\alpha_i^2\varepsilon_s/\alpha(t)$ as in Khalaf et al.
-    (arXiv:2609.12052), Eqs. (S4a,b) and (S5).
+    (arXiv:2609.12052), Eq. (S5). Two-level evolution follows Eqs. (S4a,b).
+    The corrected solver includes Auger transitions from Foster and Rodd
+    (arXiv:2611.18833), Eqs. (S51)–(S54).
 
+    Set pin_channels to require the same Auger cache content in every worker.
     Set dry_run to validate and return the manifest without writing it.
     An optional timing_root supplies previous runtimes for a fresh partition.
     """
     if model not in MODEL_VERSIONS:
-        raise ValueError('Choose legacy or historical evolution')
+        raise ValueError('Choose legacy, corrected or historical evolution')
+    if pin_channels and model != 'corrected':
+        raise ValueError('Only corrected grids use an Auger channel cache')
     options = options or {}
-    if set(options) - {'method', 'max_step', 'qc_max'}:
+    if 'channel_sha256' in options:
+        raise ValueError('Use pin_channels to set the Auger input digest')
+    if model != 'corrected' and set(options) - {'method', 'max_step', 'qc_max'}:
         raise ValueError('Two-level grid options are method, max_step and qc_max')
     directory = Path(directory)
     if dry_run:
@@ -206,6 +236,8 @@ def prepare(directory, *, alpha=None, f_GeV=None, chi=None, alpha_max=.2,
         raise ValueError('mu_times must be finite, positive and strictly increasing')
     if any(np.count_nonzero(tau<=cutoff)<2 for cutoff in cutoffs):
         raise ValueError('Each alpha needs at least two time samples before its cutoff')
+    forbidden={'alpha_initial','chi_initial','mass_initial_msun','f_GeV','t_years'}
+    if forbidden.intersection(options or {}):raise ValueError('Case parameters belong in the axes')
     count=int(np.prod([len(x) for x in axes]))
     if shards<1:raise ValueError('shards must be positive')
     config=dict(schema=4,layout='notebook_npz',engine_version=MODEL_VERSIONS[model],
@@ -218,11 +250,15 @@ def prepare(directory, *, alpha=None, f_GeV=None, chi=None, alpha_max=.2,
         result_columns=['eps211','eps322','a_st','alpha'],
         eps_convention='N/(G*M_initial^2)' if model != 'historical' else None,
         time_convention='tau=mu*t')
+    if model == 'corrected':
+        config['physics'] = _corrected_physics(options)
     if (model == 'legacy' and not options and (tmin, tmax) == (.01, DEFAULT_QC_MAX_AGE_YR)
             and np.isin(cutoffs, tau).all()):
         config['legacy_log_retry'] = True
     if model != 'historical':
         config['sampling'] = SAMPLING
+    if pin_channels:
+        config['auger_channels_sha256'] = channel_cache_sha256()
     path=directory/'manifest.json'
     # A resume must keep exactly the partition used to write its checkpoints,
     # even if the earlier timing table is no longer mounted.
@@ -259,7 +295,11 @@ def _manifest(directory):
         raise ValueError(f'Engine version mismatch for {model}; prepare a new directory')
     if config.get('layout') != 'notebook_npz':
         raise ValueError('Expected a notebook-layout grid manifest')
-    if set(config.get('options', {})) - {'method', 'max_step', 'qc_max'}:
+    if 'channel_sha256' in config.get('options', {}):
+        raise ValueError('A grid manifest cannot set the Auger input digest in solver options')
+    if model == 'corrected' and config.get('physics') != _corrected_physics(config['options']):
+        raise ValueError('Corrected physics mismatch, prepare a new grid directory')
+    if model != 'corrected' and set(config.get('options', {})) - {'method', 'max_step', 'qc_max'}:
         raise ValueError('Unexpected two-level solver options')
     if 'source_sha256' in config and config['source_sha256'] != _source_id():
         raise ValueError('Grid solver sources changed, restore the matching release or use a new directory')
@@ -436,7 +476,9 @@ def run_shard(directory, shard, *, retry_failed=False, limit=None):
     The stored values include $q_{c,s}=\mu N_s/M(t)$, $\chi(t)$,
     $\alpha(t)$ and $\varepsilon_s=N_s/(GM_i^2)$. Notebook-layout
     rows use $t=\tau/\mu$ up to the per-row cutoff.
-    See Khalaf et al. (arXiv:2609.12052), Eqs. (S4a,b) and (S5).
+    Foster and Rodd (arXiv:2611.18833), Eqs. (S51)–(S54), specify the
+    Auger dynamics. Khalaf et al. (arXiv:2609.12052), Eq. (S5),
+    specifies the cloud fraction convention.
 
     Status codes are 0 for pending or interrupted, 1 for complete,
     2 for failed, and 3 for a physical stop. Retried legacy failures use
@@ -450,6 +492,10 @@ def run_shard(directory, shard, *, retry_failed=False, limit=None):
     count=int(np.prod([len(config['axes'][k]) for k in AXES]))
     low, high = _shard_bounds(count, config, shard)
     model=config['cloud_model']
+    pinned_channels = config.get('auger_channels_sha256')
+    if pinned_channels is not None and channel_cache_sha256() != pinned_channels:
+        raise ValueError('Auger channel cache SHA-256 mismatch. '
+                         'Restore the pinned input or prepare a new grid directory.')
     times=_time_axis(config)
     refined = 'sampling' in config
     path=directory/f'shard_{shard:04d}.h5'
@@ -509,11 +555,40 @@ def run_shard(directory, shard, *, retry_failed=False, limit=None):
                     case_times=times[times<=cutoff]
                     if refined:
                         case_times, base = dense_times(case_times)
+                    if model == 'corrected':
+                        years = case_times / (mu * eV_to_Hz * yr_to_sec)
                     clock = (alpha, mass)
                 key = _legacy_322_key(alpha, f, chi) if model=='legacy' and fresh else None
                 with warnings.catch_warnings(record=True) as caught:
                     warnings.simplefilter('once')
-                    if key in single_mode:
+                    if model=='corrected':
+                        options = config['options'].copy()
+                        # Run the manifest's explicit prescription even when the user
+                        # did not provide any overrides at preparation time.
+                        options.update({k:v for k,v in config['physics'].items()
+                                        if k != 'quartic_closure'})
+                        if refined:
+                            options['capture_samples'] = True
+                        if pinned_channels is not None:
+                            options['channel_sha256'] = pinned_channels
+                        if status == 2:
+                            # Stiff high-alpha rows can produce nonfinite Newton
+                            # iterates. Restart with smaller steps and tighter
+                            # error tolerances, preserving all physics options.
+                            if options.get('method', 'auto') in ('auto','Radau'):
+                                options['method'] = 'stiff_radau'
+                            options['max_step'] = options.get('max_step', .08) / 2
+                            options['rtol'] = options.get('rtol', 1e-5) / 2
+                            options['atol'] = options.get('atol', 1e-8) / 2
+                            # A resolved 322 burst can require >4M calls before
+                            # 0.1 Gyr. Give the refined retry its own budget.
+                            options.setdefault('max_runtime_s', 3 * 3600.)
+                            options.setdefault('max_nfev', 12_000_000)
+                        r=solve_cloud(alpha_initial=alpha,f_GeV=f,chi_initial=chi,
+                            mass_initial_msun=mass,t_years=years,**options)
+                        method = corrected_solver_method(alpha,f,options.get('method','auto'))
+                        r['backend'] = f"{method}-retry" if status == 2 else f"numba/{method}"
+                    elif key in single_mode:
                         r=single_mode[key]
                     else:
                         r=_solve_two_level_case(model,alpha,f,chi,mass,case_times,config,
@@ -693,7 +768,7 @@ def _packing_status(directory,allow_incomplete):
     return report
 
 
-def _notebook_block(batch, low, path, metadata, extra_stream):
+def _notebook_block(batch, low, path, metadata, extra_stream, method):
     """Verify saved bytes before selecting notebook fields from the same buffer."""
     states = batch['status']
     end = low + len(states)
@@ -728,6 +803,10 @@ def _notebook_block(batch, low, path, metadata, extra_stream):
                 metadata['extra_offsets'][i+1] = len(knots)
         metadata['ode_function_evaluations'][i] = batch['nfev'][row]
         metadata['ode_jacobian_evaluations'][i] = batch['njev'][row]
+        if not metadata['ode_backend'][i] and metadata['cloud_model'] == 'corrected':
+            alpha, f, _ = metadata['parameter_table'][i]
+            backend = corrected_solver_method(alpha, f, method)
+            metadata['ode_backend'][i] = f'numba/{backend}'
         metadata['skipped_no_superradiance'][i] = (
             batch['message'][row] in ('no_cloud_within_horizon', 'no superradiant mode')
             and not (metadata['superradiant_211'][i] or metadata['superradiant_322'][i]))
@@ -761,7 +840,8 @@ def _notebook_blocks(paths, config, digest, metadata, extra, allow_incomplete):
                     if not allow_incomplete and (pending or failed):
                         raise ValueError(f'Incomplete grid, {pending} pending, {failed} failed '
                                          f'in {path.name} block starting at case {low+start}')
-                    yield _notebook_block(batch, low+start, path, metadata, extra)
+                    yield _notebook_block(batch, low+start, path, metadata, extra,
+                                          config['options'].get('method', 'auto'))
         except (OSError, RuntimeError, KeyError) as error:
             raise ValueError(f'Unreadable shard {path.name}: {error}') from error
         next_row = high
@@ -784,8 +864,8 @@ def pack(directory, destination, *, allow_incomplete=False):
     Store $\varepsilon_s=N_s/(GM_i^2)$, $\chi(t)$ and $\alpha(t)$.
     The physical conversion is $q_{c,s}=\alpha_i^2\varepsilon_s/\alpha(t)$
     from Khalaf et al. (arXiv:2609.12052), Eq. (S5).
-    Saved initial SR labels use $m\Omega_H>\mu$, the leading approximation
-    to Eq. (S3).
+    Saved initial SR labels use $m\Omega_H>\omega_{n\ell m}$, Eq. (S3).
+    The two-level models use the leading approximation $\omega_{n\ell m}=\mu$.
     """
     directory=Path(directory);config,digest=_manifest(directory)
     # Check progress without opening any live checkpoint. Validate the HDF5
@@ -811,8 +891,11 @@ def pack(directory, destination, *, allow_incomplete=False):
     cutoffs=mu*1e-9*config['notebook_year_GeV']*config['t_range_yr'][1]
     last=np.searchsorted(config['mu_times'],cutoffs,side='right')-1
     def initial_sr(m):
-        # Leading two-level bound frequency, omega/mu = 1.
-        labels=np.array([chi_saturated(alpha,m) < chi
+        # Match the bound frequencies of the corrected solver. The legacy
+        # and historical models use the leading w = omega/mu = 1 instead.
+        level = (m+1, m, m)
+        labels=np.array([chi_saturated(alpha*(Enlm_over_mu(level,alpha,chi)
+                         if model == 'corrected' else 1.),m) < chi
                          for alpha in axes[0] for chi in axes[2]])
         return np.repeat(labels.reshape(len(axes[0]), -1), len(axes[1]), axis=0).ravel()
     sr211, sr322 = initial_sr(1), initial_sr(2)
@@ -902,12 +985,14 @@ def main():
     sub=parser.add_subparsers(dest='command',required=True)
     prep=sub.add_parser('prepare');prep.add_argument('directory');prep.add_argument('--shards',type=int,default=480)
     prep.add_argument('--model',choices=tuple(MODEL_VERSIONS),default='legacy',
-                      help='legacy: conserved two-level; historical: archived two-level')
+                      help='legacy: conserved two-level; corrected: Auger; historical: archived two-level')
     prep.add_argument('--pilot',action='store_true',help='Prepare an eight-case pilot')
     prep.add_argument('--t-max-gyr',type=float,default=DEFAULT_QC_MAX_AGE_YR/1.e9,
                       help='Maximum age at the reference black-hole mass, in Gyr (default: 15)')
     prep.add_argument('--alpha-max',type=float,default=.2,help='Largest alpha, at most 0.2')
     prep.add_argument('--timing-root', type=Path, help='Balance new shards using previous table runtimes')
+    prep.add_argument('--pin-channels',action='store_true',
+                      help='Require the same installed Auger input in all corrected workers')
     prep.add_argument('--dry-run', action='store_true',
                       help='Check compatibility and print the shard count without writing a manifest')
     run=sub.add_parser('run-shard');run.add_argument('directory');run.add_argument('shard',type=int)

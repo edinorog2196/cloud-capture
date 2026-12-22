@@ -56,6 +56,7 @@ def test_curves_preserve_raw_normalization_and_masks(saved_table):
 def test_saved_grid_and_selected_case_render_without_solving(saved_table,tmp_path,monkeypatch):
     import cloud_evolution
     def forbidden(**kwargs):raise AssertionError('Visualization attempted an ODE solve')
+    monkeypatch.setattr(cloud_evolution,'solve_cloud',forbidden)
     monkeypatch.setattr(cloud_evolution,'solve_verified_two_level',forbidden)
     fig,axes,report=plot_grid(saved_table,nsamples=4,dominant_only=False)
     assert axes.shape==(3,4) and report['skipped_failed_curves']==1
@@ -82,7 +83,7 @@ def test_interpolated_scans_use_existing_reader_and_fill_failed_rows(saved_table
     fig.savefig(tmp_path/'scans.png',dpi=60);plt.close(fig)
 
 
-@pytest.mark.parametrize("model", ["legacy"])
+@pytest.mark.parametrize("model", ["legacy", "corrected"])
 def test_tagged_scans_use_physical_grid_without_sr_gate_or_tail_filling(saved_table, tmp_path, model):
     with np.load(saved_table.path) as saved:
         source = dict(saved)
@@ -125,7 +126,7 @@ def _refined_table(saved_table, tmp_path, model):
     return path
 
 
-@pytest.mark.parametrize('model', ['legacy'])
+@pytest.mark.parametrize('model', ['legacy', 'corrected'])
 def test_refined_plot_rows_and_local_interpolation_match_full_reader(saved_table, tmp_path, model):
     path = _refined_table(saved_table, tmp_path, model)
     full = SavedCloudTable(path)
@@ -167,8 +168,38 @@ def test_refinement_preserves_paper_panel_coordinates():
     from cloud_grid import production_axes
     table = SavedCloudTable.__new__(SavedCloudTable)
     axes = []
-    for model in ('historical', 'legacy'):
+    for model in ('historical', 'legacy', 'corrected'):
         table.axes = [np.sort(a) for a in production_axes(model)]
         axes.append(table.panel_axes(6))
     np.testing.assert_allclose(axes[0], axes[1], rtol=1e-12)
+    np.testing.assert_allclose(axes[0], axes[2], rtol=1e-12)
     assert np.all(np.diff(axes[0][0]) > 0) and np.all(np.diff(axes[0][1]) < 0)
+
+
+def test_corrected_plot_uses_requested_parameters_and_only_displays_211_322(monkeypatch):
+    """The two visible modes follow the changing mass of the full system."""
+    import cloud_evolution
+    from cloud_table_plots import plot_two_level_evolution
+
+    def trajectory(**options):
+        times = options.pop("t_years")
+        assert times[0] == .01 and times[-1] == 15e9
+        assert options == dict(alpha_initial=.1, chi_initial=.91, mass_initial_msun=20., f_GeV=5e17)
+        alpha = np.linspace(.1, .095, times.size)
+        alpha[-1] = np.nan
+        return dict(levels=np.array(["433", "322", "211"]),
+                    occupation=np.broadcast_to([[.4], [.02], [.03]], (3, times.size)),
+                    alpha=alpha, chi=np.full_like(alpha, .91), stop_reason="physical_stop",
+                    valid_output_count=times.size - 1, cache_hit=False)
+
+    monkeypatch.setattr(cloud_evolution, "solve_cloud_cached", trajectory)
+    with matplotlib.rc_context():
+        fig, axes, reports = plot_two_level_evolution(model="corrected", chi_initial=.91, f_values=(5e17,))
+        try:
+            mass = axes[1].lines[0].get_ydata()
+            for line, eps in zip(axes[0].lines[:2], (.03, .02)):
+                np.testing.assert_allclose(line.get_ydata(), .1 * eps / mass, equal_nan=True)
+            assert reports[0]["stop_reason"] == "physical_stop"
+            assert reports[0]["backend"] == "LSODA"
+        finally:
+            plt.close(fig)

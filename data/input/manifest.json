@@ -7,6 +7,13 @@
     "source_path": "qc_table_alpha_f_chi.npz"
   },
   {
+    "path": "data/input/cloud/qc_auger_channels_v8.pkl",
+    "size": 2395554,
+    "sha256": "45848770eda2bd0c3bc28a54eaba5f9d1aa21ccd22ce0baa64a92603f903666b",
+    "group": "evolution",
+    "source_path": "data/auger_figure3_channels_v8.pkl"
+  },
+  {
     "path": "data/input/detectors/dL2_tabulation_Mtot_8_400.npz",
     "size": 16434,
     "sha256": "4648db376ae24f0752e7022ed44a5235c398d537794b59933cf027333930c821",

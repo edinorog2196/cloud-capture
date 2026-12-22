@@ -116,8 +116,30 @@ DEFAULT_BH_DISTS = (
 )
 REQUIRED_OMEGA_KERNEL_Q = (0.001, 0.01, 0.1, 0.2, 0.3, 0.5, 0.7, 1.0)
 REQUIRED_OMEGA_GRID = np.arange(8, dtype=float) * np.pi / 4.0
-REBUILT_QC_VERSIONS = {"legacy": 2}
-REBUILT_QC_TAGS = {"legacy": f"qcl{REBUILT_QC_VERSIONS['legacy']}cv2"}
+REBUILT_QC_VERSIONS = {"legacy": 2, "corrected": 5}
+REBUILT_QC_TAGS = {
+    model: f"qc{prefix}{REBUILT_QC_VERSIONS[model]}cv2"
+    for model, prefix in (("legacy", "l"), ("corrected", "a"))
+}
+# Released Auger v8 channel-cache fingerprint from data/input/manifest.json.
+REBUILT_AUGER_CHANNELS_SHA256 = "45848770eda2bd0c3bc28a54eaba5f9d1aa21ccd22ce0baa64a92603f903666b"
+
+
+def _validate_corrected_qc_physics(manifest: dict[str, Any], path: Path) -> dict[str, Any]:
+    if __package__:
+        from .cloud_evolution import DEFAULT_CORRECTED_PHYSICS
+    else:
+        from cloud_evolution import DEFAULT_CORRECTED_PHYSICS
+
+    if manifest.get("auger_channels_sha256") != REBUILT_AUGER_CHANNELS_SHA256:
+        raise ValueError(f"{path} does not pin the released Auger v8 channel checksum")
+    if manifest.get("physics") != DEFAULT_CORRECTED_PHYSICS:
+        version = REBUILT_QC_VERSIONS["corrected"]
+        raise ValueError(f"{path} does not declare the corrected v{version} production physics")
+    return {
+        "auger_channels_sha256": manifest["auger_channels_sha256"],
+        "cloud_qc_physics": manifest["physics"],
+    }
 
 
 def rebuilt_qc_provenance(path: Path) -> dict[str, Any]:
@@ -138,17 +160,26 @@ def rebuilt_qc_provenance(path: Path) -> dict[str, Any]:
             "cloud_qc_model_version": version,
             "kernel_continuum_version": REBUILT_CONTINUUM_VERSION,
         }
+        if model == "corrected":
+            manifest = json.loads(str(data["manifest_json"])) if "manifest_json" in data else {}
+            provenance.update(_validate_corrected_qc_physics(manifest, path))
     return provenance
 
 
 def rebuilt_qc_filename(model: str) -> str:
     """Return the production filename shared by plots and rate scans."""
+    if model not in REBUILT_QC_VERSIONS:
+        raise ValueError(f"Unsupported rebuilt cloud model {model!r}")
     return f"qc_table_alpha_f_chi_{model}_v{REBUILT_QC_VERSIONS[model]}.npz"
 
 
-def notebook_rate_provenance(qc: Path, responses: Path, *, historical: bool = False) -> dict:
+def notebook_rate_provenance(qc: Path, responses: Path, *, historical: bool = False,
+                             expected_model: str | None = None) -> dict:
     """Check the notebook's chosen grid and response library against the rate inputs."""
     rebuilt = rebuilt_qc_provenance(qc)
+    actual_model = rebuilt.get("cloud_qc_model", "historical")
+    if expected_model is not None and actual_model != expected_model:
+        raise ValueError(f"Selected {expected_model} but {qc} contains {actual_model} data")
     if historical:
         if rebuilt:
             raise ValueError("A rebuilt grid requires regular-wave responses. Set HISTORICAL=False.")
@@ -400,6 +431,8 @@ def validate_rebuilt_qc_table(path: Path, model: str) -> str:
         actual = parameters[:, column].reshape(len(alpha), len(f_gev), len(chi))
         if not np.allclose(actual, expected, rtol=1e-12, atol=0):
             raise ValueError(f"{path} has incorrect production coordinate rows")
+    if model == "corrected":
+        _validate_corrected_qc_physics(manifest, path)
     checksum = path.with_suffix(".npz.sha256").read_text().strip().split(maxsplit=1)
     digest = file_sha256(path)
     if checksum != [digest, path.name]:
@@ -1395,6 +1428,12 @@ def main() -> None:
         args.bh_age_max_yr = BH_AGE_MAX_YR_DEFAULT
     project_dir = args.project_dir.resolve()
     rebuild_model = getattr(args, "qc_rebuild_model", None)
+    # An explicit corrected archive must carry the same provenance and
+    # regular-wave responses as a model selected through the launcher.
+    if not rebuild_model and args.qc_table is not None and not getattr(args, "validate_scan_grid", False):
+        metadata = rebuilt_qc_provenance(args.qc_table)
+        if metadata.get("cloud_qc_model") == "corrected":
+            rebuild_model = "corrected"
     historical = not rebuild_model and os.environ.get("CLOUD_CAPTURE_HISTORICAL") == "1"
     library = "data/input/responses" if historical else RESPONSE_LIBRARY
     results_dir = (args.results_dir or project_dir / library).resolve()
@@ -1472,7 +1511,7 @@ def main() -> None:
     if getattr(args, "validate_scan_grid", False):
         return
     if qc_table is None and (writing_plan or saved_plan or not getattr(args, "validate_kernels", False)):
-        raise ValueError("Select --qc-rebuild-model legacy or supply an explicit --qc-table")
+        raise ValueError("Select --qc-rebuild-model legacy or corrected, or supply an explicit --qc-table")
     qc_table_sha256 = None
     rebuilt_provenance = {}
     if rebuild_model:

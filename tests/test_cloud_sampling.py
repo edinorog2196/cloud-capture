@@ -92,8 +92,8 @@ def test_resume_and_publication_detect_corrupted_rows(tmp_path, damage):
 
 @pytest.mark.slow
 @pytest.mark.requires_data
-def test_rate_lookup_resolves_production_211_growth(tmp_path):
-    model, age_myr = "legacy", 197.20470957091763
+@pytest.mark.parametrize('model,age_myr', [('legacy',197.20470957091763), ('corrected',356.53028077120763)])
+def test_rate_lookup_resolves_production_211_growth(tmp_path, model, age_myr):
     import fast_rates as rates
     from cloud_table_plots import SavedCloudTable
     default = grid.prepare(tmp_path/'template',model=model)
@@ -102,7 +102,7 @@ def test_rate_lookup_resolves_production_211_growth(tmp_path):
     f,chi = ax['f_GeV'][0],ax['chi'][6]
     folder = tmp_path/model
     cfg = grid.prepare(folder,model=model,alpha=[a,b],f_GeV=ax['f_GeV'][:2],chi=ax['chi'][6:8],
-                       mu_times=default['mu_times'],shards=1)
+                       mu_times=default['mu_times'],shards=1,pin_channels=model=='corrected')
     assert grid.run_shard(folder,0)['failed'] == 0
     path = grid.publish(folder,tmp_path/'download')
     payload = rates.prepare_cloud_qc_tab_data(path)
@@ -117,8 +117,12 @@ def test_rate_lookup_resolves_production_211_growth(tmp_path):
         query=np.geomspace(age_myr*.65e6,age_myr*1.55e6,151)
         query=np.r_[query,age_myr*1e6]
         ages=np.unique(np.r_[tau,query*unit])
-        truth=grid._solve_two_level_case(model,x,f,chi,5.,ages,cfg)
-        assert truth['valid']
+        if model=='legacy':
+            truth=grid._solve_two_level_case(model,x,f,chi,5.,ages,cfg)
+            assert truth['valid']
+        else:
+            truth=grid.solve_cloud(alpha_initial=x,f_GeV=f,chi_initial=chi,mass_initial_msun=5.,
+                t_years=ages/(mu*grid.eV_to_Hz*grid.yr_to_sec),channel_sha256=cfg['auger_channels_sha256'])
         idx=np.searchsorted(ages,query*unit)
         read=np.array([rates._cloud_evolution_at_age(t,mu,x,f,chi,*payload[:11],True) for t in query])
         assert read[:,4].all()
@@ -230,3 +234,10 @@ def test_refined_reader_aligns_regrowth_for_both_modes_and_black_hole(tmp_path):
     assert qc(np.exp(16.), .8, .1, 1e19, mode=322, filename=path, mu_eV=mu) == pytest.approx(ONSET_Q*np.exp(-4.))
     with pytest.raises(ValueError, match='stopped'):
         qc(np.exp(16.01), .8, .1, 1e19, mode=322, filename=path, mu_eV=mu)
+
+
+def test_growth_branch_keeps_legacy_positional_mode():
+    from cloud_sampling import growth_branch
+    assert growth_branch(.1, .9) == growth_branch(.1, .9, corrected=False)
+    assert growth_branch(.1, .9, 2)[0] == 2
+    assert growth_branch(.1, .9, 2) != growth_branch(.1, .9, 2, corrected=True)

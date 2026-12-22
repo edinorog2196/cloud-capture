@@ -1,6 +1,6 @@
 #!/bin/bash
 # Slurm submits each subsequent case only after the previous summary is packed.
-# Source cluster/local.env. The default uses the conservative two-level grid.
+# Source cluster/local.env and choose QC_REBUILD_MODEL=legacy or corrected.
 # SUBMIT_DRY_RUN=1 previews without submitting.
 # Optional positional case names select/restart a subset, in the given order.
 set -euo pipefail
@@ -13,8 +13,17 @@ cases=(legacy_p01 spin_gwtc5 spin_gaussian age_1e6_1e10 legacy_all probability_0
        probability_02 radius_msigma radius_alternative radius_thomas mmax80 mmax50 p0_03 p0_07)
 if (( $# )); then cases=("$@"); fi
 
+# In paired runs the remaining arguments carry each model across Slurm jobs.
+# The single-scan submitter and its continuation inherit only the current model.
+if [[ "${QC_REBUILD_MODEL:-}" == both ]]; then
+    cases=("${cases[@]/#/legacy:}" "${cases[@]/#/corrected:}")
+fi
 # Validate all requested cases before submitting anything.
-for name in "${cases[@]}"; do
+for target in "${cases[@]}"; do
+    case "$target" in
+        legacy:*|corrected:*) name="${target#*:}" ;;
+        *) name="$target" ;;
+    esac
     case "$name" in
         legacy_p01|spin_gwtc5|spin_gaussian|age_1e6_1e10|legacy_all|probability_005|probability_02|radius_msigma|radius_alternative|radius_thomas|mmax80|mmax50|p0_03|p0_07) ;;
         *) echo "Unknown suite case: $name" >&2; exit 2 ;;
@@ -24,6 +33,10 @@ done
 for ((case_index=0; case_index<${#cases[@]}; case_index++)); do
     (
         name="${cases[case_index]}"
+        if [[ "$name" == *:* ]]; then
+            export QC_REBUILD_MODEL="${name%%:*}"
+            name="${name#*:}"
+        fi
         # Isolate each case from the previous case and stale single-run overrides.
         unset OUTPUT_DIR SUMMARY_FILE EXPECTED_COUNT TASK_STRIDE
         if [[ ${CLOUD_CAPTURE_HISTORICAL:-} == 1 && -z "${QC_REBUILD_MODEL:-}" ]]; then

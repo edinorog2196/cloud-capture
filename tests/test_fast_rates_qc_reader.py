@@ -1,5 +1,7 @@
 """Physical normalization and tagged legacy compatibility inside MC readers."""
 
+import json
+
 import pytest
 
 pytestmark = pytest.mark.requires_data
@@ -14,7 +16,7 @@ from core import mu_f
 from data_io import save_s_table,RESPONSE_COORDINATE_FORMULA,RESPONSE_COORDINATE_NAME
 
 
-def make_table(path,metadata=True,current_mass=False):
+def make_table(path,metadata=True,current_mass=False,model=None):
     parameters=np.array([[a,f,chi] for a in [.005,.2] for f in [1e15,1e19] for chi in [.01,.998]])
     results=np.empty((8,3,4))
     for i,(a,f,chi) in enumerate(parameters):
@@ -25,6 +27,7 @@ def make_table(path,metadata=True,current_mass=False):
     payload=dict(parameter_table=parameters,mu_times=np.array([1e-8,1e8,1e30]),results=results,
         result_columns=np.array(['eps211','eps322','a_st','alpha']),valid_cases=np.ones(8,bool),Mbh_initial_reference=5.)
     if metadata:payload['eps_convention']='N/(G*M(t)^2)' if current_mass else 'N/(G*M_initial^2)'
+    if model:payload.update(cloud_model=model,cloud_model_version=5 if model=="corrected" else 2)
     np.savez_compressed(path,**payload)
     return path
 
@@ -50,6 +53,38 @@ def test_MC_reader_physical_qc_retains_initially_inactive_modes(tmp_path):
     assert upgraded[-1]==1 and query_payload(upgraded)[0]>0
     with pytest.raises(ValueError,match='seven-entry'):
         r._coerce_cloud_qc_tab_data(table.as_numba_tuple())
+
+
+@pytest.mark.parametrize("model", ["legacy", "corrected"])
+def test_rebuilt_rate_reader_requires_physical_initial_mass_fractions(tmp_path, model):
+    path = make_table(tmp_path / "rebuilt.npz", model=model)
+    payload = r.prepare_cloud_qc_tab_data(path)
+    q211, q322, _, _, ok = query_payload(payload)
+    assert ok and payload[-1] == 1
+    assert (q211, q322) == pytest.approx((.05*.01/.8, .05*.002/.8), rel=2e-6)
+    with pytest.raises(ValueError, match="load_physical_cloud_qc_table"):
+        r.prepare_cloud_qc_tab_data(path, eps_convention="legacy")
+    other = make_table(tmp_path / "wrong.npz", model=model, current_mass=True)
+    with pytest.raises(ValueError, match="initial-mass"):
+        r.prepare_cloud_qc_tab_data(other)
+
+
+@pytest.mark.parametrize("model,family", [("legacy", 1), ("corrected", 2)])
+def test_mc_reader_uses_refined_model_at_saved_node(tmp_path, model, family):
+    path = make_table(tmp_path / "base.npz", model=model)
+    with np.load(path) as data:
+        fields = dict(data)
+    path = tmp_path / "refined.npz"
+    np.savez(path, **fields, manifest_json=json.dumps({"sampling": c.SAMPLING}),
+             case_tau_max=np.full(8, 1.e30), extra=np.empty((0, 5)),
+             extra_offsets=np.zeros(9, dtype=int))
+    payload = r.prepare_cloud_qc_tab_data(path)
+    assert payload[8][6] == family
+    q211, q322, alpha_now, chi_now, ok = query_payload(payload, alpha=.2, chi=.998)
+    assert ok
+    assert (q211, q322, alpha_now, chi_now) == pytest.approx(
+        (.2*.01/.8, .2*.002/.8, .16, .998), rel=2e-6,
+    )
 
 
 def test_MC_reader_preserves_legacy_current_mass_correction(tmp_path):

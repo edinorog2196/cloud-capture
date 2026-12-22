@@ -16,8 +16,10 @@ The cluster package also supports a standalone installation.
 ## Recompute the cloud tables
 
 The `cloud-capture-cluster-v5-15gyr-r5.tar.gz` package contains source code,
-the dependency lockfile, the 211 and 322 encounter responses,
-and the O4 and spin inputs. It excludes historical cloud tables, user settings
+the dependency lockfile, the 211 and 322 encounter responses, and the O4
+and spin inputs. The builder also verifies and includes the v8 Auger cache
+when present. Without that file you can still build the legacy grid and
+compute rates from either existing grid. It excludes historical cloud tables, user settings
 and computed trajectories. Extract it into a fresh location on shared storage.
 A Git checkout alone omits these scientific inputs. From an equipped checkout
 you can regenerate the archive with `python cluster/build_package.py`. Transfer
@@ -43,11 +45,21 @@ records source hashes, coordinates and physical settings. Use a fresh
 | Submit argument | Equations | Published NPZ |
 |---|---|---|
 | `legacy` | Two levels with conserved mass and angular momentum | `qc_table_alpha_f_chi_legacy_v2.npz` |
+| `corrected` | Multilevel evolution with gravitational Auger channels | `qc_table_alpha_f_chi_corrected_v5.npz` |
 | `historical` | Original two-level solver for reproduction | `qc_table_alpha_f_chi_historical_v1.npz` |
 
 By default the launcher submits the two-level grid (`legacy`) as one worker
 array and one dependent merge job. To reproduce the historical solver,
 run `bash cluster/launch_cloud_grid.slurm submit historical` separately.
+
+For the corrected grid, pass `corrected` to `balanced`, `pilot-then-full` or
+`submit`. Pass `both` to request separate legacy and corrected grids. The
+launcher verifies `data/input/cloud/qc_auger_channels_v8.pkl` and records
+its checksum in the corrected manifest. Preview the corrected pilot with
+
+```bash
+SUBMIT_DRY_RUN=1 QC_PILOT=1 bash cluster/launch_cloud_grid.slurm balanced corrected
+```
 
 ### Slurm email
 
@@ -224,7 +236,19 @@ Keep `CLOUD_CAPTURE_HISTORICAL` unset for production. To reproduce an archived
 scan, set `CLOUD_CAPTURE_HISTORICAL=1` and unset `QC_REBUILD_MODEL`. This
 requires separately supplied historical tables.
 
-The launcher requests 32 GiB for preparation and 30 GiB per worker.
+To preview the same 14 scans with the corrected v5 table, run
+
+```bash
+QC_REBUILD_MODEL=corrected SUBMIT_DRY_RUN=1 bash cluster/launch_suite.sh
+```
+
+This selects `$GRID_ROOT/download/qc_table_alpha_f_chi_corrected_v5.npz`,
+uses the same Coulomb v2 responses and writes summaries tagged `qca5cv2`.
+Use `QC_REBUILD_MODEL=both` only for a paired suite, legacy first.
+Corrected scans request 32 GiB per worker and eight workers per array.
+The legacy memory and single-array overrides below apply only to legacy scans.
+
+The legacy launcher requests 32 GiB for preparation and 30 GiB per worker.
 It allows 16 concurrent workers per array, up to 64 workers on 256 CPUs.
 Sixteen workers reserve 480 GiB on a 64-CPU node. Slurm may start fewer
 workers if resources are busy. The preview prints `max_rate_cpus` for each

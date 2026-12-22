@@ -51,17 +51,22 @@ def run_suite(env, *cases):
 
 @pytest.mark.parametrize("script", ["launch_suite.sh", "submit_detection_rate_scan.sh",
                                      "launch_detection_rates.slurm", "pack_detection_scan_summary.slurm"])
-def test_rate_jobs_never_implicitly_use_archived_inputs(suite_env, script):
+@pytest.mark.parametrize("model,tag,stem", [
+    ("", "qcl2cv2", "legacy_v2"), ("corrected", "qca5cv2", "corrected_v5"),
+])
+def test_rate_jobs_never_implicitly_use_archived_inputs(suite_env, script, model, tag, stem):
     suite_env.pop("QC_REBUILD_MODEL")
+    if model:
+        suite_env["QC_REBUILD_MODEL"] = model
     suite_env.pop("CLOUD_CAPTURE_HISTORICAL", None)
     suite_env.update(QC_TABLE_VARIANT="original", QC_TABLE="old.npz", RESULTS_DIR="old",
                      SUBMIT_DRY_RUN="1", DRY_RUN="1", TASK_ID="0")
     run = subprocess.run(["bash", str(CLUSTER / script)], env=suite_env,
                          text=True, capture_output=True)
     assert run.returncode == 0, run.stderr
-    assert "_qcl2cv2_" in run.stdout and "old.npz" not in run.stdout
+    assert f"_{tag}_" in run.stdout and "old.npz" not in run.stdout
     if script != "pack_detection_scan_summary.slurm":
-        assert "qc_table_alpha_f_chi_legacy_v2.npz" in run.stdout
+        assert f"qc_table_alpha_f_chi_{stem}.npz" in run.stdout
         assert "responses_coulomb_v2" in run.stdout
     assert not Path(suite_env["MOCK_LOG"]).exists()
 
@@ -240,7 +245,7 @@ def test_default_suite_starts_with_fiducial_and_exports_sampling_budget(suite_en
 
 
 @pytest.mark.parametrize("model,qc_tag", [
-    ("", "qclegacy"), ("legacy", "qcl2cv2"),
+    ("", "qclegacy"), ("legacy", "qcl2cv2"), ("corrected", "qca5cv2"),
 ])
 def test_suite_summary_names_match_notebook(suite_env, model, qc_tag):
     suite_env.pop("N_SAMPLES", None)
@@ -274,6 +279,45 @@ def test_suite_summary_names_match_notebook(suite_env, model, qc_tag):
         for line in sums:
             digest, name = line.split()
             assert len(bytes.fromhex(digest)) == 32 and "_qcl2cv2_" in name
+
+
+def test_paired_preview_covers_each_model_once(suite_env):
+    result = run_suite(dict(suite_env, SUBMIT_DRY_RUN="1", QC_REBUILD_MODEL="both"))
+    assert result.returncode == 0, result.stderr
+    blocks = result.stdout.split("Suite case: ")[1:]
+    assert len(blocks) == 28
+    assert [b.splitlines()[0] for b in blocks[:14]] == [b.splitlines()[0] for b in blocks[14:]]
+    for group, model, tag in ((blocks[:14], "legacy", "qcl2cv2"), (blocks[14:], "corrected", "qca5cv2")):
+        assert sum(b.startswith("radius_thomas\n") for b in group) == 1
+        assert all(f"qc_rebuild_model={model}" in b and f"qc_tag={tag}" in b for b in group)
+    assert not Path(suite_env["MOCK_LOG"]).exists()
+
+
+def test_paired_continuation_switches_model_after_pack(suite_env):
+    # Replay the actual continuation arguments with the previous model still exported.
+    first = run_suite(dict(suite_env, QC_REBUILD_MODEL="both"), "radius_thomas")
+    assert first.returncode == 0, first.stderr
+    log = Path(suite_env["MOCK_LOG"])
+    calls = json.loads(log.read_text())
+    assert len(calls) == 4
+    assert "--dependency=afterok:1003" in calls[-1]
+    assert "--kill-on-invalid-dep=yes" in calls[-1]
+    assert "qc_table_alpha_f_chi_legacy_v2.npz" in " ".join(calls[1])
+    script = str(Path(suite_env["PROJECT"]) / "cluster/launch_suite.sh")
+    remaining = calls[-1][calls[-1].index(script) + 1:]
+    assert remaining == ["corrected:radius_thomas"]
+    second = run_suite(dict(suite_env, QC_REBUILD_MODEL="legacy", QC_TABLE="stale.npz"), *remaining)
+    assert second.returncode == 0, second.stderr
+    calls = json.loads(log.read_text())
+    assert len(calls) == 7
+    assert "qc_table_alpha_f_chi_corrected_v5.npz" in " ".join(calls[5])
+    assert "_qca5cv2_" in " ".join(calls[6])
+
+
+def test_paired_suite_rejects_bad_case_before_submission(suite_env):
+    run = run_suite(dict(suite_env, QC_REBUILD_MODEL="both"), "legacy_p01", "typo")
+    assert run.returncode == 2 and "Unknown suite case" in run.stderr
+    assert not Path(suite_env["MOCK_LOG"]).exists()
 
 
 def test_suite_rejects_unsupported_model_before_submission(suite_env):
@@ -337,6 +381,6 @@ def test_cluster_package_excludes_unlisted_local_tools(tmp_path, monkeypatch):
     builder.build()
     with tarfile.open(tmp_path / (builder.NAME + ".tar.gz")) as archive:
         names = {item.name.split("/", 1)[1] for item in archive.getmembers()}
-        assert {"data/production/cloud.sha256", "data/production/rates.sha256"} <= names
+        assert {"data/production/cloud.sha256", "data/production/rates.sha256", "scripts/qc_auger.py"} <= names
         for item in archive.getmembers():
             assert b"private sentinel" not in archive.extractfile(item).read()

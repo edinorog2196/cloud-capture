@@ -6,8 +6,8 @@ Gravitational Auger Effect* (arXiv:2611.18833). Occupations are evolved as
 ``n_a = N_a / (G M_0**2)`` to avoid numbers of order 10**78.
 
 Run benchmark_two_level_overlaps() for a self-contained example. The
-two-level grid, notebooks and capture rates in this release use a separate
-evolution model. They do not depend on this module or a channel cache.
+corrected v5 solver uses the verified v8 channel cache. The default
+legacy v2 solver does not require that input.
 """
 
 from __future__ import annotations
