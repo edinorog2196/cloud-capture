@@ -133,11 +133,11 @@
   },
   {
     "path": "examples/01_encounter_kernels.ipynb",
-    "source_sha256": "3f13502fa5db5b9f0329c38a67a582333d97792872e77aec09eae63a5afe7a11"
+    "source_sha256": "51ff71c8191314fbed109c92668fa4534be9cb466282396d99052e6c73a2d44c"
   },
   {
     "path": "examples/02_rates_and_exclusions.ipynb",
-    "source_sha256": "f832368503e3e93faf6f3ad356b6050c9e1e3d91aa2ee9ad5f8a4043ece3dedc"
+    "source_sha256": "1ce5f7b1e84853f7bf811c6613b2d740c69e244473a9969d4b11a63728119df7"
   },
   {
     "path": "examples/README.md",
@@ -145,23 +145,23 @@
   },
   {
     "path": "notebooks/GN_model.ipynb",
-    "source_sha256": "f56f2d6f8d9c56f58d5bed35c58e121eb626e6f7bc567506f0256a381d48900d"
+    "source_sha256": "626bf95e5304ab617e62d76234c328211a7ff806ce5459f20b16861da5e8e706"
   },
   {
     "path": "notebooks/cloud_evolution.ipynb",
-    "source_sha256": "c30d8132e94572a8c8e8033110a1a256592293e4920b8fa74a0b0b9102d47d00"
+    "source_sha256": "2f49e9dd9a164de4475cffa7055945ae860163896e51c31046b319fef43353aa"
   },
   {
     "path": "notebooks/plot_transfer_results.ipynb",
-    "source_sha256": "2e90edad7c855325117f48b148b0701177a31824f414647ec475ca123f4ab8c8"
+    "source_sha256": "1c2f8a04662a7e4b6336ae4a3984f65b77b18aee573f2d328bcaa2ecceb4e5ab"
   },
   {
     "path": "notebooks/probabilities.ipynb",
-    "source_sha256": "0a55214a54df87be1fdf5f5cfb63373d12192d58ecad49db9c85e0324aec422c"
+    "source_sha256": "8fe75f50647ae22b14a020ede034609a735d8208eb66a7d69f9c4b5a705a0946"
   },
   {
     "path": "notebooks/rate_analysis.ipynb",
-    "source_sha256": "2777281e050531e4b8337fbcb2a19df3e11568629f804aaf54ef61ec785ae2cd"
+    "source_sha256": "69b09d02f8ae3f117d15ae33ce7f964703ba49cb9fb489c314f3d0f950e1ee40"
   },
   {
     "path": "pyproject.toml",
