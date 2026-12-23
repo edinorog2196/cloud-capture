@@ -19,7 +19,6 @@ if __package__:
         enhancement_table_path,
         load_enhancement_table,
         save_enhancement_table,
-        state_label,
         validate_encounter_pair,
     )
 else:
@@ -33,7 +32,6 @@ else:
         enhancement_table_path,
         load_enhancement_table,
         save_enhancement_table,
-        state_label,
         validate_encounter_pair,
     )
 
@@ -186,6 +184,27 @@ def pericenter_cross_section_enhancement_curve(
     return yp_cloud * rp_ratio**-1, rp_ratio
 
 
+def _kernel_grid(trusted_yp_bounds, num_yp, sentinel_fraction=1e-6,
+                 asymptotic_yp_bounds=ASYMPTOTIC_YP_BOUNDS):
+    """Return the trusted logarithmic grid and both pairs of zero-kernel endpoints."""
+    yp_min, yp_max = trusted_yp_bounds
+    if num_yp < 2:
+        raise ValueError("num_yp must be at least 2")
+    if not 0.0 < sentinel_fraction < 1.0:
+        raise ValueError("sentinel_fraction must lie in (0, 1)")
+    asymptotic_min, asymptotic_max = asymptotic_yp_bounds
+    near_min = yp_min * (1.0 - sentinel_fraction)
+    near_max = yp_max * (1.0 + sentinel_fraction)
+    if not 0.0 < asymptotic_min < near_min or asymptotic_max <= near_max:
+        raise ValueError(
+            "asymptotic_yp_bounds must extend beyond both trusted-window sentinels"
+        )
+    trusted_yp = np.geomspace(yp_min, yp_max, num_yp)
+    return np.concatenate(
+        ([asymptotic_min, near_min], trusted_yp, [near_max, asymptotic_max])
+    )
+
+
 def tabulate_kernel(
     interpolators: Sequence[Callable[[np.ndarray], np.ndarray]],
     *,
@@ -228,21 +247,8 @@ def tabulate_kernel(
     yp_min, yp_max = trusted_yp_bounds
     if kernel_kind not in {"energy", "probability"}:
         raise ValueError("kernel_kind must be 'energy' or 'probability'")
-    if num_yp < 2:
-        raise ValueError("num_yp must be at least 2")
-    if not 0.0 < sentinel_fraction < 1.0:
-        raise ValueError("sentinel_fraction must lie in (0, 1)")
-    asymptotic_min, asymptotic_max = asymptotic_yp_bounds
-    near_min = yp_min * (1.0 - sentinel_fraction)
-    near_max = yp_max * (1.0 + sentinel_fraction)
-    if not 0.0 < asymptotic_min < near_min or asymptotic_max <= near_max:
-        raise ValueError(
-            "asymptotic_yp_bounds must extend beyond both trusted-window sentinels"
-        )
-    trusted_yp = np.geomspace(yp_min, yp_max, num_yp)
-    yp = np.concatenate(
-        ([asymptotic_min, near_min], trusted_yp, [near_max, asymptotic_max])
-    )
+    yp = _kernel_grid(trusted_yp_bounds, num_yp, sentinel_fraction, asymptotic_yp_bounds)
+    trusted_yp = yp[2:-2]
     angular_grid = bool(interpolators) and isinstance(
         interpolators[0], (list, tuple)
     )
@@ -453,6 +459,9 @@ def generate_enhancement_table(
         existing = load_enhancement_table(output_path)
         compatible = (
             existing.state == state_tuple
+            and np.array_equal(existing.yp, _kernel_grid(trusted_bounds, num_yp))
+            and (existing.wmax_sq_enhancement is not None) == save_reference_enhancement
+            and existing.metadata.get("probability_threshold_ref") == probability_threshold
             and np.isclose(existing.q, q, rtol=0.0, atol=1e-14)
             and np.isclose(existing.alpha_ref, alpha_ref, rtol=0.0, atol=1e-14)
             and np.isclose(existing.qc_ref, b2b.qc, rtol=0.0, atol=1e-14)

@@ -15,11 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import fast_rates
 from data_io import (
-    RESPONSE_COORDINATE_FORMULA,
-    RESPONSE_COORDINATE_NAME,
     enhancement_table_path,
     save_enhancement_table,
-    save_s_table,
 )
 
 
@@ -205,41 +202,6 @@ class FastRatesCloudTests(unittest.TestCase):
             trusted_yp_bounds=(0.1, 30.0),
         )
 
-    def make_s_table(self, directory, q=1.0, inclinations=None):
-        """Create one historical response table for legacy-loader tests.
-
-        Args:
-            directory (str | Path): Temporary table directory.
-            q (float): Binary mass ratio.
-            inclinations (np.ndarray | None): Optional inclination grid.
-
-        Returns:
-            None: The response archive is written to disk.
-        """
-        if inclinations is None:
-            inclinations = fast_rates.CLOUD_INCLINATIONS_DEFAULT
-        velocity = np.logspace(-8, -2, 8)
-        chi = np.logspace(-6, 2, 8)
-        response = np.ones((len(inclinations), velocity.size))
-        sigma_gw = np.ones(velocity.size)
-        save_s_table(
-            Path(directory) / f"S_211_q_{q:g}.npz",
-            state=(2, 1, 1),
-            q=q,
-            alpha_ref=0.1,
-            qc_ref=0.01,
-            inclinations=inclinations,
-            velocity=velocity,
-            chi=chi,
-            response=response,
-            sigma_capture=response,
-            sigma_gw=sigma_gw,
-            metadata={
-                "response_coordinate": RESPONSE_COORDINATE_NAME,
-                "xi_formula": RESPONSE_COORDINATE_FORMULA,
-            },
-        )
-
     def test_qc_max_matches_reference_formula(self):
         """Check that qc max matches reference formula behaves as expected.
 
@@ -293,20 +255,6 @@ class FastRatesCloudTests(unittest.TestCase):
                 0.9,
             ),
             0.0,
-        )
-
-    def test_capture_response_xi_includes_kinetic_factor_two(self):
-        """Check that capture response xi includes kinetic factor two behaves as expected.
-
-        Returns:
-            None: This assertion helper returns no value.
-        """
-        velocity = np.array([1e-4, 2e-4])
-        expected = velocity**2 / (2.0 * 0.5 * 0.01 * 0.1**2 * (1.0 + 0.5))
-
-        np.testing.assert_allclose(
-            fast_rates.capture_response_xi(velocity, 0.5, 0.01, 0.1),
-            expected,
         )
 
     def test_G_annihil_211_matches_analytical_expression(self):
@@ -456,35 +404,18 @@ class FastRatesCloudTests(unittest.TestCase):
                     required_q_values=(0.1, 1.0),
                 )
 
-    def test_load_cloud_data_legacy_reads_S_table(self):
-        """Check that the retained legacy loader reads historical S archives.
+    def test_public_rate_apis_accept_fixed_state_enhancement(self):
+        """Exercise both estimators with an energy kernel and no probability cut.
 
         Returns:
-            None: Assertions validate the legacy payload.
-        """
-        with tempfile.TemporaryDirectory() as directory:
-            self.make_s_table(directory)
-            q_grid, data, inclinations, alpha_ref = fast_rates.load_cloud_data_legacy(
-                results_dir=directory, required_q_values=(1.0,)
-            )
-
-        np.testing.assert_array_equal(q_grid, [1.0])
-        self.assertEqual(data[0].shape, (6, 8))
-        np.testing.assert_array_equal(inclinations, fast_rates.CLOUD_INCLINATIONS_DEFAULT)
-        self.assertEqual(alpha_ref, 0.1)
-
-    def test_public_rate_apis_accept_fixed_state_legacy_capture(self):
-        """Run both public rates end to end with the retained S-table solver.
-
-        Returns:
-            None: Assertions require finite legacy-mode rate outputs.
+            None: Assertions require finite rate outputs.
         """
         with tempfile.TemporaryDirectory() as directory:
             # Cover all sampled mass ratios; a q=1-only response has no
             # support for the unequal-mass binaries used by either API.
             for q in (0.01, 1.0):
-                self.make_s_table(directory, q=q)
-            cloud_data = fast_rates.load_cloud_data_legacy(
+                self.make_cloud_table(directory, q=q, probability_kernel=True)
+            cloud_data = fast_rates.load_cloud_data(
                 results_dir=directory, required_q_values=(0.01, 1.0)
             )
             total = fast_rates.detection_rate_tot_legacy(
@@ -492,8 +423,7 @@ class FastRatesCloudTests(unittest.TestCase):
                 detection_volume=False,
                 cloud=True,
                 cloud_tab_data=cloud_data,
-                legacy_cloud_wbar=True,
-                require_p_low=False,  # Historical S tables contain no probabilities.
+                require_p_low=False,
                 integrate_spins=False,
                 mu=1e-13,
             )
@@ -504,7 +434,6 @@ class FastRatesCloudTests(unittest.TestCase):
                 detection_volume=False,
                 cloud=True,
                 cloud_tab_data=cloud_data,
-                legacy_cloud_wbar=True,
                 require_p_low=False,
                 integrate_spins=False,
                 mu=1e-13,
@@ -513,13 +442,14 @@ class FastRatesCloudTests(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(total)))
         self.assertTrue(np.all(np.isfinite(differential)))
 
-    def test_total_rate_accepts_automatic_state_legacy_capture(self):
-        """Run the retained S solver with the eight-entry two-state payload."""
+    def test_total_rate_accepts_automatic_state_enhancement(self):
+        """Exercise the runtime probability cut on an eight-entry two-state payload."""
         with tempfile.TemporaryDirectory() as directory:
             for q in (0.01, 1.0):
-                self.make_s_table(directory, q=q)
-            cloud_211 = fast_rates.load_cloud_data_legacy(
-                (2, 1, 1), results_dir=directory, required_q_values=(0.01, 1.0)
+                self.make_cloud_table(directory, q=q, probability_kernel=True)
+            cloud_211 = fast_rates.load_cloud_data(
+                (2, 1, 1), results_dir=directory, required_q_values=(0.01, 1.0),
+                require_probability_kernel=True,
             )
             cloud_data = (*cloud_211, *cloud_211)
             total = fast_rates.detection_rate_tot_legacy(
@@ -527,8 +457,7 @@ class FastRatesCloudTests(unittest.TestCase):
                 detection_volume=False,
                 cloud=True,
                 cloud_tab_data=cloud_data,
-                legacy_cloud_wbar=True,
-                require_p_low=False,
+                require_p_low=True,
                 integrate_spins=False,
                 mu=1e-13,
             )

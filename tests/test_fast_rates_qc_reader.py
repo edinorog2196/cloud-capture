@@ -13,7 +13,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1] / "scripts"))
 import fast_rates as r
 import cloud_qc as c
 from core import mu_f
-from data_io import save_s_table,RESPONSE_COORDINATE_FORMULA,RESPONSE_COORDINATE_NAME
+from data_io import enhancement_table_path, save_enhancement_table
 
 
 def make_table(path,metadata=True,current_mass=False,model=None):
@@ -141,12 +141,16 @@ def test_new_rate_runs_reject_old_reader_or_different_input_table():
 
 
 def response_data(directory,auto):
-    velocity=np.logspace(-8,-2,8);response=np.ones((len(r.CLOUD_INCLINATIONS_DEFAULT),8))
-    save_s_table(directory/'S_211_q_1.npz',state=(2,1,1),q=1.,alpha_ref=.1,qc_ref=.01,
-        inclinations=r.CLOUD_INCLINATIONS_DEFAULT,velocity=velocity,chi=np.logspace(-6,2,8),
-        response=response,sigma_capture=response,sigma_gw=np.ones(8),
-        metadata={'response_coordinate':RESPONSE_COORDINATE_NAME,'xi_formula':RESPONSE_COORDINATE_FORMULA})
-    single=r.load_cloud_data_legacy(results_dir=directory,required_q_values=(1.,))
+    yp = np.array([0.0999999, 0.1, 0.3, 1., 3., 10., 30., 30.00003])
+    kernel = -np.ones((len(r.CLOUD_INCLINATIONS_DEFAULT), yp.size))
+    kernel[:, [0, -1]] = 0.
+    save_enhancement_table(
+        enhancement_table_path(directory, (2, 1, 1), 1.), state=(2, 1, 1),
+        q=1., alpha_ref=.1, qc_ref=.01, inclinations=r.CLOUD_INCLINATIONS_DEFAULT,
+        yp=yp, K=kernel, P_kernel=np.zeros_like(kernel), trusted_yp_bounds=(.1, 30.),
+    )
+    single = r.load_cloud_data(results_dir=directory, required_q_values=(1.,),
+                               require_probability_kernel=True)
     # Synthetic reader test spans the sampled host-q domain, including flips.
     single=(np.array([.001,2.]),[single[1][0],single[1][0]],*single[2:])
     return (*single,*single) if auto else single
@@ -159,7 +163,7 @@ def test_total_rate_samples_use_physical_qc_once(tmp_path,auto,rate_execution):
     estimate,samples=r.detection_rate_tot_legacy(n=8,detection_volume=False,cloud=True,
         cloud_tab_data=response_data(tmp_path,auto),cloud_qc_tab_data=payload,
         integrate_spins=True,Xi_min=.05,Xi_max=.9,cloud_m=1,mu=1e-12,
-        MBH_MIN=5.,MBH_MAX=20.,legacy_cloud_wbar=True,require_p_low=False,
+        MBH_MIN=5.,MBH_MAX=20.,require_p_low=True,
         BH_age_yr=1e9,return_samples=True)
     alpha_initial=samples['cloud_alpha1']
     expected=alpha_initial*.01/.8
@@ -174,5 +178,5 @@ def test_fixed_binary_rate_accepts_physical_table(tmp_path,rate_execution):
         estimate=r.detection_rate_Mtot_q(30.,.5,n=4,detection_volume=False,cloud=True,
             cloud_tab_data=response_data(tmp_path,auto),cloud_qc_tab_data=payload,
             integrate_spins=True,Xi_min=.05,Xi_max=.9,cloud_m=1,mu=1e-12,
-            MBH_MIN=5.,MBH_MAX=30.,legacy_cloud_wbar=True,require_p_low=False)
+            MBH_MIN=5.,MBH_MAX=30.,require_p_low=True)
         assert np.all(np.isfinite(estimate))

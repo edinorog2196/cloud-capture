@@ -17,7 +17,7 @@ from matplotlib.colors import ListedColormap
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from matplotlib.ticker import FuncFormatter, LogFormatterSciNotation, LogLocator
+from matplotlib.ticker import LogFormatterSciNotation
 from scipy.ndimage import gaussian_filter, gaussian_filter1d
 
 # Preserve the plotting API used by the paper notebooks and external callers.
@@ -320,26 +320,6 @@ def _lambda70_from_mu_inv_f(
     )
 
 
-def _inv_f_from_lambda70(
-    mu_reference_eV: float,
-    lambda70: np.ndarray | float,
-) -> np.ndarray:
-    """Reference conversion from ``lambda70`` back to ``1/f`` in GeV^-1.
-
-    1/f [GeV^-1] = 10^9 sqrt(10^-70 lambda_70) / mu[eV].
-    This inverts the coupling defined in Khalaf et al. (arXiv:2609.12052v1),
-    Suppl. Sec. I.2 before Eq. (S4a); 10^70 is the plotting convention.
-    """
-
-    if mu_reference_eV <= 0.0:
-        raise ValueError("mu_reference_eV must be positive")
-    return (
-        EV_PER_GEV
-        * np.sqrt(np.asarray(lambda70, dtype=float) * LAMBDA70_NORMALIZATION)
-        / float(mu_reference_eV)
-    )
-
-
 def _lambda70_grid(mu_eV: np.ndarray, inv_f_GeV: np.ndarray) -> np.ndarray:
     """Return the 2D lambda70 coordinate for a ``mu`` by ``1/f`` grid.
 
@@ -416,23 +396,6 @@ def _coupling_y_grid(
     return np.broadcast_to(inv_f_GeV[:, None], (inv_f_GeV.size, mu_eV.size))
 
 
-def _coupling_y_curve(
-    mu_eV: np.ndarray,
-    inv_f_GeV: np.ndarray,
-    y_axis: str,
-) -> np.ndarray:
-    """Return curve y coordinates for CSV overlays.
-
-    lambda_70 = 10^70 (mu/f)^2 with mu and f in the same energy units.
-    The plotting scale 10^70 is local; Khalaf et al. (arXiv:2609.12052v1)
-    defines lambda in the unnumbered text of Suppl. Sec. I.2 before Eq. (S4a).
-    """
-
-    if _validate_coupling_y_axis(y_axis) == "lambda70":
-        return _lambda70_from_mu_inv_f(mu_eV, inv_f_GeV)
-    return inv_f_GeV
-
-
 def _coupling_axis_limits(
     mu_eV: np.ndarray,
     *,
@@ -449,75 +412,6 @@ def _coupling_axis_limits(
     if inv_f_limits is None:
         return None
     return tuple(sorted((float(inv_f_limits[0]), float(inv_f_limits[1]))))
-
-
-def _log_tick_label(value: float) -> str:
-    """Compact math-text label for positive logarithmic ticks."""
-
-    value = float(value)
-    if not np.isfinite(value) or value <= 0.0:
-        return ""
-    exponent = np.log10(value)
-    rounded = int(np.round(exponent))
-    if np.isclose(exponent, rounded, atol=1e-8):
-        return rf"$10^{{{rounded}}}$"
-    return f"{value:.1e}"
-
-
-def _add_inv_f_secondary_axis(
-    ax: Axes,
-    *,
-    mu_reference_eV: float | None = None,
-    label: str = r"$1/f\ [{\rm GeV}^{-1}]$",
-    label_kwargs: Mapping[str, Any] | None = None,
-    tick_params_kwargs: Mapping[str, Any] | None = None,
-) -> Axes | None:
-    """Add a right-hand reference ``1/f`` axis to a lambda70 plot."""
-
-    x_min, x_max = sorted(float(value) for value in ax.get_xlim())
-    if mu_reference_eV is None:
-        if x_min <= 0.0 or x_max <= 0.0:
-            return None
-        mu_reference_eV = float(np.sqrt(x_min * x_max))
-    if mu_reference_eV <= 0.0:
-        return None
-
-    y_min, y_max = sorted(float(value) for value in ax.get_ylim())
-    if y_min <= 0.0 or y_max <= 0.0:
-        return None
-    inv_f_min, inv_f_max = sorted(
-        _inv_f_from_lambda70(mu_reference_eV, np.array([y_min, y_max]))
-    )
-    if not np.isfinite(inv_f_min) or not np.isfinite(inv_f_max) or inv_f_min <= 0.0:
-        return None
-
-    exp_min = int(np.ceil(np.log10(inv_f_min)))
-    exp_max = int(np.floor(np.log10(inv_f_max)))
-    if exp_max < exp_min:
-        exponents = np.array([int(np.round(0.5 * (np.log10(inv_f_min) + np.log10(inv_f_max))))])
-    else:
-        exponents = np.arange(exp_min, exp_max + 1)
-    if exponents.size > 8:
-        stride = int(np.ceil(exponents.size / 8))
-        exponents = exponents[::stride]
-    inv_f_ticks = 10.0**exponents
-    lambda_ticks = _lambda70_from_mu_inv_f(mu_reference_eV, inv_f_ticks)
-
-    secondary = ax.twinx()
-    secondary.set_yscale("log")
-    secondary.set_ylim(ax.get_ylim())
-    secondary.set_yticks(lambda_ticks)
-    secondary.yaxis.set_major_formatter(
-        FuncFormatter(lambda value, _: _log_tick_label(_inv_f_from_lambda70(mu_reference_eV, value)))
-    )
-    secondary.yaxis.set_minor_locator(LogLocator(base=10.0, subs=np.arange(2, 10) * 0.1))
-    secondary.set_ylabel(label, **_merge_kwargs({"fontsize": 18}, label_kwargs))
-    secondary.tick_params(
-        axis="y",
-        which="both",
-        **_merge_kwargs({"direction": "in"}, tick_params_kwargs),
-    )
-    return secondary
 
 
 def _extend_curve_to_lower_y(

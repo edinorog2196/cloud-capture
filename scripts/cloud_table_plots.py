@@ -607,15 +607,3 @@ def plot_two_level_evolution(*, alpha_initial=0.1, chi_initial=0.998,
                       rf'$\alpha_i={alpha_initial:g}$', fontsize=18)
     fig.subplots_adjust(left=.14, right=.98, bottom=.14, top=.9)
     return fig, axes, reports
-
-
-def plot_draft_two_level_evolution(*, alpha_initial=0.1, chi_initial=0.998,
-                                   mass_initial_msun=20.0,
-                                   f_values=(1e19, 5e17, 1e16, 1e15)):
-    r"""Reproduce the draft with $q_{c,s}=\alpha_i^2\varepsilon_s/\alpha(t)$.
-
-    The historical ODE adapts Khalaf et al. (arXiv:2609.12052), Eqs. (S4a–d).
-    The displayed fraction follows Eq. (S5).
-    """
-    return plot_two_level_evolution(alpha_initial=alpha_initial, chi_initial=chi_initial,
-        mass_initial_msun=mass_initial_msun, f_values=f_values, model='historical')

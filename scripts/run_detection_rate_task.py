@@ -234,7 +234,7 @@ def rate_summary_inputs(directory: Path, qc_tag: str, summary_cases: dict) -> tu
             cloud=True, detection_volume=True, cosmological_volume=True,
             n=1_000_000, n_batches=20, velocity_nodes=4, mass_strata=10,
             e0=0.99, e_goal=0.03, f_goal=10.0, Tobs=0.0, qc=0.01, cloud_m=1,
-            integrate_spins=True, isotropic_inclinations=True, legacy_cloud_wbar=False,
+            integrate_spins=True, isotropic_inclinations=True,
             Xi_min=0.0, Xi_max=0.998,
         )
         if radius_model == "power_law":
@@ -1125,6 +1125,8 @@ def existing_run_configuration_mismatches(
     for name, expected in expected_parameters.items():
         if parameters.get(name) != expected:
             mismatches.append(name)
+    if parameters.get("legacy_cloud_wbar", False) is not False:
+        mismatches.append("legacy_cloud_wbar")
     # Schema <=3 runs predate this option and therefore used 1/sigma**2.
     stored_r_max_model = parameters.get("r_max_model", "m_sigma")
     if stored_r_max_model != r_max_model:

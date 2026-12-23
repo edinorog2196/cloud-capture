@@ -140,7 +140,6 @@ import warnings
 from numba import get_num_threads, njit, prange, set_num_threads
 import math
 from datetime import datetime, timezone
-from scipy.optimize import brentq
 from pathlib import Path
 from typing import Any
 
@@ -159,12 +158,8 @@ if __package__:
         CLOUD_INPUT_DIR, DETECTOR_INPUT_DIR, FIGURES_DIR, INPUT_DIR,
         CONTINUUM_VERSION, RESPONSE_LIBRARY,
         OBSERVATION_DIR, OUTPUT_DIR, PROJECT_ROOT,
-        RESPONSE_COORDINATE_FORMULA,
-        RESPONSE_COORDINATE_NAME,
         discover_enhancement_tables,
-        discover_s_tables,
         load_enhancement_table,
-        load_s_table,
     )
     from .cloud_qc import (cloud_qc_from_table, cloud_state_from_table, load_cloud_qc_numba_table,
         load_physical_cloud_qc_table, cloud_qc_physical_from_table, cloud_state_physical_from_table)
@@ -194,12 +189,8 @@ else:
         CLOUD_INPUT_DIR, DETECTOR_INPUT_DIR, FIGURES_DIR, INPUT_DIR,
         CONTINUUM_VERSION, RESPONSE_LIBRARY,
         OBSERVATION_DIR, OUTPUT_DIR, PROJECT_ROOT,
-        RESPONSE_COORDINATE_FORMULA,
-        RESPONSE_COORDINATE_NAME,
         discover_enhancement_tables,
-        discover_s_tables,
         load_enhancement_table,
-        load_s_table,
     )
     from cloud_qc import (cloud_qc_from_table, cloud_state_from_table, load_cloud_qc_numba_table,
         load_physical_cloud_qc_table, cloud_qc_physical_from_table, cloud_state_physical_from_table)
@@ -220,7 +211,7 @@ CLOUD_QC_READER_VERSION = 5  # Resolve mixed superradiance boundaries and seed-d
 MBH_MAX_DEFAULT = 30 # Msun # can be even 50-100 Msun, but we want to be conservative
 MBH_MIN_DEFAULT = 5 # Msun
 MASS_SEGREGATION_P0_DEFAULT = 0.5
-# Multiplicative variance correction; unrelated to spin Xi or capture-response xi.
+# Multiplicative variance correction; unrelated to spin Xi.
 RATE_XI_DEFAULT = 3.0
 MSMBH_MIN = 1e5 # Msun
 MSMBH_MAX = 1e7 # Msun
@@ -2560,86 +2551,6 @@ def get_Vdet_cosmo_tabulation(
 
 
 @njit(fastmath=True)
-def linear_loglog_patch(vs, ratio_pred, fac_test, alpha_ref, alpha_test):
-    """Patch the low- and high-speed tails of the legacy capture ratio.
-
-    This historical interpolation applies ``log10 R=a+b log10 w``
-    on the low-speed side of the fitted threshold
-    ``R_threshold=2 fac_test (alpha_test/alpha_ref)^{20/7}``.
-    On the high-speed side it replaces sub-threshold ratios with one
-    and floors the final ``R=sigma_cloud/sigma_GW`` at one. This
-    patch is a repository choice for the capture model of Khalaf
-    et al. (arXiv:2609.12052v1), Eqs. (2), (4), and (S36).
-
-    Args:
-        vs (Any): Dimensionless velocity grid.
-        ratio_pred (Any): Predicted cloud-to-GW cross-section ratio.
-        fac_test (Any): Reference scaling factor used by the logarithmic patch.
-        alpha_ref (float): Reference gravitational fine-structure constant of the response table.
-        alpha_test (float): Test gravitational fine-structure constant.
-
-    Returns:
-        np.ndarray: Patched cloud-to-GW capture ratio over the velocity grid.
-    """
-    eps = 1e-300
-    ratio_safe = np.maximum(ratio_pred, eps)
-
-    threshold = 2.0 * fac_test / (alpha_ref / alpha_test) ** (20 / 7.0)
-    ratio_patched = ratio_pred.copy()
-
-    # High-v: go to GW limit after the enhancement peak when below threshold
-    idx_peak = int(np.argmax(ratio_safe))
-    if idx_peak < len(vs) - 1:
-        for i in range(idx_peak + 1, len(vs)):
-            if ratio_safe[i] < threshold:
-                ratio_patched[i] = 1.0
-
-    # Low-v: linear fit in (log v, log ratio) near threshold crossing on low-v side
-    # Manual filter for low indices
-    if idx_peak > 3:
-        min_diff = 1e30
-        idx_patch = 0
-        target_log = np.log10(max(threshold, eps))
-        for i in range(idx_peak):
-            diff = abs(np.log10(ratio_safe[i]) - target_log)
-            if diff < min_diff:
-                min_diff = diff
-                idx_patch = i
-
-        i0 = max(0, idx_patch - 6)
-        i1 = min(idx_peak, idx_patch + 6)
-        
-        # Collect finite points for manual fit
-        n_fit = 0
-        sum_x, sum_y, sum_xx, sum_xy = 0.0, 0.0, 0.0, 0.0
-        for i in range(i0, i1):
-            if ratio_safe[i] > eps and vs[i] > eps:
-                lx = np.log10(vs[i])
-                ly = np.log10(ratio_safe[i])
-                sum_x += lx
-                sum_y += ly
-                sum_xx += lx*lx
-                sum_xy += lx*ly
-                n_fit += 1
-
-        if n_fit >= 2 and idx_patch > 0:
-            denom = (n_fit * sum_xx - sum_x**2)
-            if abs(denom) > 1e-20:
-                slope = (n_fit * sum_xy - sum_x * sum_y) / denom
-                intercept = (sum_y - slope * sum_x) / n_fit
-
-                for i in range(0, idx_patch):
-                    lv_extrap = np.log10(vs[i])
-                    ratio_patched[i] = 10**(slope * lv_extrap + intercept)
-
-    for i in range(len(ratio_patched)):
-        if not np.isfinite(ratio_patched[i]):
-            ratio_patched[i] = 1.0
-        if ratio_patched[i] < 1.0:
-            ratio_patched[i] = 1.0
-    return ratio_patched
-
-@njit(fastmath=True)
 def qc_max(alpha, m, Xi=0.9):
     """Maximum achievable cloud mass qc = Mc/M1 for initial spin Xi.
 
@@ -3126,28 +3037,6 @@ def sample_cloud_qc(
 
 
 @njit(fastmath=True)
-def capture_response_xi(velocity, q, qc, alpha):
-    """Return the dimensionless cloud-response coordinate.
-
-    ``xi=w^2/[2q q_c alpha^2(1+q)]`` with ``w=v_rel/c``.
-    This is the historical repository coordinate; it equals
-    ``(E_kin/M1)/(q_c q^2 alpha^2)``. Derived from the energy
-    definitions in Khalaf et al. (arXiv:2609.12052v1), Eq. (S31)
-    and Sec. II.5 before Eq. (S35).
-
-    Args:
-        velocity (Any): Relative velocity in units of the speed of light.
-        q (Any): Binary mass ratio ``M2/M1``.
-        qc (Any): Cloud-to-BH mass ratio.
-        alpha (Any): Gravitational fine-structure constant.
-
-    Returns:
-        Any: ``xi = v^2 / (2 q qc alpha^2 (1 + q))``.
-    """
-    return velocity**2 / (2.0 * q * qc * alpha**2 * (1.0 + q))
-
-
-@njit(fastmath=True)
 def sample_inclination_row(n_incl, isotropic_inclinations, inclinations):
     """Sample a cloud-data inclination row.
 
@@ -3199,87 +3088,6 @@ def sample_inclination_row(n_incl, isotropic_inclinations, inclinations):
                 return idx
             tie_index += 1
     return 0
-
-@njit(fastmath=True)
-def cloud_wbar_max_phys_legacy(
-    vmax,
-    wmax_GW,
-    q,
-    alpha,
-    qc_current,
-    chi_ref,
-    S_data,
-    isotropic_inclinations,
-    inclinations,
-    alpha_ref,
-    inclination_index=-1,
-):
-    """Return the maximum physical wbar including cloud effects.
-
-    Solve ``w R(w)^{-7/4}=w_max,GW`` and return ``w/vmax``.
-    The legacy tabulation estimates ``R=sigma_cloud/sigma_GW`` as
-    ``q_c^{2/7} alpha^{-10/7}(1+q)^{-1/7} S(xi(w))`` before its tail
-    patch. This repository approximation inverts the focusing capture
-    boundary in Khalaf et al. (arXiv:2609.12052v1), Eqs. (2), (4),
-    and (S36), using the pure-GW speed exponent from O'Leary et al.
-    (arXiv:0807.2638v2), Eq. (18).
-
-    Args:
-        vmax (float): Local single-object escape speed in units of c.
-        wmax_GW (float): GW-only maximum asymptotic relative speed in units of c.
-        q (float | np.ndarray): Binary mass ratio ``M2/M1``.
-        alpha (float): Gravitational fine-structure constant.
-        qc_current (Any): Cloud-to-primary mass ratio at the encounter time.
-        chi_ref (Any): Reference response-coordinate grid. The archive key is
-            historical; physically this is the ``xi`` grid.
-        S_data (Any): Cloud response for each inclination on ``chi_ref``.
-        isotropic_inclinations (Any): Sample inclinations uniformly in cosine when true.
-        inclinations (np.ndarray | Sequence[float]): Encounter inclination values in radians.
-        alpha_ref (float): Reference gravitational fine-structure constant of the response table.
-        inclination_index (int): Preselected response row, or ``-1`` to sample it.
-
-    Returns:
-        float: Maximum dimensionless capture velocity including cloud dissipation.
-    """
-    if qc_current <= 0.0 or len(chi_ref) == 0 or S_data.shape[0] <= 1:
-        return wmax_GW / vmax
-
-    n_incl = S_data.shape[0] - 1
-    idx_incl = inclination_index
-    if idx_incl < 0 or idx_incl >= n_incl:
-        idx_incl = sample_inclination_row(
-            n_incl, isotropic_inclinations, inclinations
-        )
-    S_slice = S_data[idx_incl + 1]
-
-    wbars_grid = np.linspace(0.0, 2.0, 500)
-    ws_grid = vmax * wbars_grid
-    xi_vals = capture_response_xi(ws_grid, q, qc_current, alpha)
-    fac = (qc_current**(2.0 / 7.0) / alpha**(10.0 / 7.0)) / (1.0 + q)**(1.0 / 7.0)
-
-    ratio_pred = np.zeros(500)
-    for iw in range(500):
-        ratio_pred[iw] = np.interp(xi_vals[iw], chi_ref, S_slice) * fac
-
-    ratio_patched = linear_loglog_patch(ws_grid, ratio_pred, fac, alpha_ref, alpha)
-    lhs_vals = ws_grid * (ratio_patched**-1.75)
-    idx_w = np.searchsorted(lhs_vals, wmax_GW)
-
-    if idx_w <= 0:
-        return ws_grid[0] / vmax
-    if idx_w >= len(ws_grid):
-        return ws_grid[-1] / vmax
-
-    v0 = lhs_vals[idx_w - 1]
-    v1 = lhs_vals[idx_w]
-    w0 = ws_grid[idx_w - 1]
-    w1 = ws_grid[idx_w]
-    if abs(v1 - v0) > 1e-20:
-        w_sol = w0 + (wmax_GW - v0) * (w1 - w0) / (v1 - v0)
-    else:
-        w_sol = w0
-    return w_sol / vmax
-
 
 @njit(fastmath=True)
 def cloud_wbar_max_phys(
@@ -3372,74 +3180,6 @@ def cloud_wbar_max_phys(
     floor = 1.0 if legacy_compatible else 0.0
     wmax_sq_enhancement = max(floor, enhancement_raw)
     return wmax_GW / vmax * np.sqrt(wmax_sq_enhancement)
-
-def load_cloud_data_legacy(
-    cloud_state: tuple[int, int, int] = (2, 1, 1),
-    results_dir: str | Path | None = None,
-    required_q_values: tuple[float, ...] | None = (0.001, 0.1, 0.5, 1.0),
-) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, float]:
-    """Load historical ``S`` tables for legacy notebook comparisons.
-
-    Historical arrays tabulate a rescaled cross-section ratio
-    ``S(xi) = (sigma_cloud/sigma_GW) alpha_ref^{10/7}
-    (1+q)^{1/7}/q_c,ref^{2/7}``, where
-    ``xi=w^2/[2q q_c,ref alpha_ref^2(1+q)]``. This older repository
-    parameterization represents the focusing capture criterion in Khalaf
-    et al. (arXiv:2609.12052v1), Eqs. (2), (4), and (S36).
-
-    Args:
-        cloud_state (tuple[int, int, int]): Initial hydrogenic cloud state.
-        results_dir (str | Path | None): Directory containing ``S`` archives.
-        required_q_values (tuple[float, ...] | None): Required mass ratios.
-
-    Returns:
-        tuple[np.ndarray, list[np.ndarray], np.ndarray, float]: Mass-ratio
-        grid, stacked xi/response data, inclinations, and reference alpha.
-    """
-    cloud_state = tuple(int(value) for value in cloud_state)
-    base_path = (
-        Path(results_dir)
-        if results_dir is not None
-        else INPUT_DIR / "responses"
-    )
-    paths = discover_s_tables(base_path, cloud_state)
-    tables = [load_s_table(path) for path in paths]
-    reference = tables[0]
-    data_list = []
-    q_values = []
-    for table, path in zip(tables, paths):
-        if table.state != cloud_state:
-            raise ValueError(f"{path} contains state {table.state}, expected {cloud_state}")
-        if not np.array_equal(table.inclinations, reference.inclinations):
-            raise ValueError(f"inconsistent inclination grid in {path}")
-        if not np.isclose(table.alpha_ref, reference.alpha_ref, rtol=0.0, atol=1e-14):
-            raise ValueError(f"inconsistent alpha_ref in {path}")
-        if not np.isclose(table.qc_ref, reference.qc_ref, rtol=0.0, atol=1e-14):
-            raise ValueError(f"inconsistent qc_ref in {path}")
-        if (
-            table.metadata.get("response_coordinate") != RESPONSE_COORDINATE_NAME
-            or table.metadata.get("xi_formula") != RESPONSE_COORDINATE_FORMULA
-        ):
-            raise ValueError(
-                f"{path} uses a stale response-coordinate normalization; "
-                "regenerate it with generate_S.py --overwrite"
-            )
-        q_values.append(table.q)
-        data_list.append(np.vstack([table.chi[np.newaxis, :], table.response]))
-    q_array = np.asarray(q_values)
-    if np.unique(q_array).size != q_array.size:
-        raise ValueError(f"duplicate q tables found in {base_path}")
-    if required_q_values is not None:
-        missing = [
-            q_required for q_required in required_q_values
-            if not np.any(np.isclose(q_array, q_required, rtol=0.0, atol=1e-14))
-        ]
-        if missing:
-            raise FileNotFoundError(
-                f"missing S tables for state {cloud_state} and q={missing} in {base_path}"
-            )
-    return q_array, data_list, reference.inclinations.copy(), reference.alpha_ref
-
 
 def load_cloud_data(
     cloud_state: tuple[int, int, int] = (2, 1, 1),
@@ -3611,7 +3351,7 @@ def prepare_cloud_choice_tab_data(
 
     Returns:
         tuple: ``211`` response data followed by ``322`` response data, each
-        in the same ``(q_grid, S_list, inclinations, alpha_ref)`` format
+        in the same ``(q_grid, kernel_tables, inclinations, alpha_ref)`` format
         returned by :func:`load_cloud_data`.
     """
 
@@ -3672,51 +3412,6 @@ def _validate_probability_kernel_payload(cloud_tab_data: object) -> None:
                     "require_p_low=True needs enhancement tables containing "
                     "P_kernel; regenerate them with generate_enhancement.py"
                 )
-
-
-def prepare_cloud_choice_tab_data_legacy(
-    results_dir: str | Path | None = None,
-    required_q_values: tuple[float, ...] | None = (0.001, 0.1, 0.5, 1.0),
-) -> tuple[
-    np.ndarray,
-    list[np.ndarray],
-    np.ndarray,
-    float,
-    np.ndarray,
-    list[np.ndarray],
-    np.ndarray,
-    float,
-]:
-    """Load both historical S-table states for an old/new rate comparison.
-
-    Historical arrays tabulate a rescaled cross-section ratio
-    ``S(xi) = (sigma_cloud/sigma_GW) alpha_ref^{10/7}
-    (1+q)^{1/7}/q_c,ref^{2/7}``, where
-    ``xi=w^2/[2q q_c,ref alpha_ref^2(1+q)]``. This older repository
-    parameterization represents the focusing capture criterion in Khalaf
-    et al. (arXiv:2609.12052v1), Eqs. (2), (4), and (S36).
-
-    This is the legacy counterpart of :func:`prepare_cloud_choice_tab_data`.
-    Supplying its return value together with ``legacy_cloud_wbar=True`` lets
-    the q_c evolution select 211 or 322 while retaining the historical
-    S-function cutoff calculation.
-
-    Args:
-        results_dir (str | Path | None): Directory containing historical S tables.
-        required_q_values (tuple[float, ...] | None): Required mass-ratio values.
-
-    Returns:
-        tuple: Legacy 211 response data followed by legacy 322 response data.
-    """
-    cloud_211 = load_cloud_data_legacy(
-        (2, 1, 1), results_dir=results_dir, required_q_values=required_q_values
-    )
-    cloud_322 = load_cloud_data_legacy(
-        (3, 2, 2), results_dir=results_dir, required_q_values=required_q_values
-    )
-    if not np.array_equal(cloud_211[2], cloud_322[2]):
-        raise ValueError("211 and 322 legacy S tables use different inclination grids")
-    return (*cloud_211, *cloud_322)
 
 
 def default_rate_cloud_qc_table_path(project_dir=None):
@@ -3846,6 +3541,21 @@ def _cloud_evolution_at_age(t_yr,mu_eV,alpha_initial,f_GeV,chi_initial,
 
 
 @njit
+def _nearest_response_index(q, grid):
+    """Select the first closest mass ratio, including ties and extrapolation."""
+    if len(grid) == 0:
+        raise ValueError("Cloud response mass-ratio grid is empty")
+    best = 0
+    distance = abs(grid[0] - q)
+    for i in range(1, len(grid)):
+        delta = abs(grid[i] - q)
+        if delta < distance:
+            distance = delta
+            best = i
+    return best
+
+
+@njit
 def _cloud_response_covers_q(q, mode, automatic, single_q, q211, q322):
     """Check perturber/cloud-host q support without moving the cloud's label.
 
@@ -3956,6 +3666,15 @@ def _validate_rate_conventions(e0, e_goal, f_goal, Tobs, detection_volume,
         validate_detector_table_parameters(e0, Tobs)
 
 
+@njit(inline="always")
+def _mass_cut_flags(primary_mass, mass_ratio):
+    """Apply the same strict observed-mass cuts in both rate estimators."""
+    heavy = primary_mass > 50.0
+    asymmetric = mass_ratio < 0.3
+    return (primary_mass > 20.0, heavy, mass_ratio < 0.5, asymmetric,
+            heavy and asymmetric, mass_ratio < 0.1)
+
+
 @njit(parallel=True, fastmath=False)
 def _detection_rate_Mtot_q_single(
                             Mtot: float,
@@ -3995,7 +3714,6 @@ def _detection_rate_Mtot_q_single(
                             r_max_model: int = R_MAX_MODEL_POWER_LAW,
                             r_infl_A: float = R_INFL_A_DEFAULT,
                             r_infl_B: float = R_INFL_B_DEFAULT,
-                            legacy_cloud_wbar: bool = False,
                             dL2_tab_data_et: object = None,
                             Vdet_cosmo_tab_data_et: object = None,
                             spin_distribution: int = SPIN_DISTRIBUTION_UNIFORM,
@@ -4103,7 +3821,6 @@ def _detection_rate_Mtot_q_single(
         r_max_model (int): Numba selector for the SMBH influence-radius model.
         r_infl_A (float): Power-law slope for the physical influence radius.
         r_infl_B (float): Power-law intercept ``log10(r_infl/pc)`` at ``1e8 Msun``.
-        legacy_cloud_wbar (bool): Use historical S-table capture logic.
 
     Returns:
         DetectionRateResult: One Monte Carlo estimate at fixed total mass and mass ratio.
@@ -4236,32 +3953,25 @@ def _detection_rate_Mtot_q_single(
 
     # Cloud setup for fixed Mtot-q.
     #
-    # Old behavior: cloud_tab_data is one state, and cloud_m chooses whether
-    # the q_c model is 211-like or 322-like.
-    #
-    # New table-driven behavior: cloud_tab_data contains both 211 and 322
-    # response tables, while cloud_qc_tab_data gives q_c211(t) and q_c322(t).
+    # A single kernel uses cloud_m. Automatic selection uses both the 211
+    # and 322 kernels and their time-dependent cloud fractions.
     # For each sampled spin and age, the MC keeps the cloud only if at least
     # one q_c exceeds CLOUD_EXISTENCE_QC_THRESHOLD, then uses the larger q_c
-    # and its matching S-state table.
+    # and its matching enhancement table.
     cloud_active = False
     auto_cloud_choice = False
-    chi_ref = np.zeros(0)
-    S_data_cloud = np.zeros((6, 300))
-    chi_ref_211 = np.zeros(0)
-    S_data_cloud_211 = np.zeros((6, 300))
-    chi_ref_322 = np.zeros(0)
-    S_data_cloud_322 = np.zeros((6, 300))
+    yp_ref = np.zeros(0)
+    kernel_data = np.zeros((6, 300))
     alpha_initial = 0.0
     alpha_ref = 0.1
     alpha_ref_211 = 0.1
     alpha_ref_322 = 0.1
     q_tabu_arr = np.zeros(0)
-    s_data_list = [np.zeros((6, 300))]
+    kernel_tables = [np.zeros((6, 300))]
     q_tabu_arr_211 = np.zeros(0)
-    s_data_list_211 = [np.zeros((6, 300))]
+    kernel_tables_211 = [np.zeros((6, 300))]
     q_tabu_arr_322 = np.zeros(0)
-    s_data_list_322 = [np.zeros((6, 300))]
+    kernel_tables_322 = [np.zeros((6, 300))]
     qc_log_alpha_axis = np.zeros(0)
     qc_log_f_axis = np.zeros(0)
     qc_chi_axis = np.zeros(0)
@@ -4279,16 +3989,16 @@ def _detection_rate_Mtot_q_single(
         alpha_initial = alpha_f(mu, M1_initial)
         if len(cloud_tab_data) >= 8:
             q_tabu_arr_211 = cloud_tab_data[0]
-            s_data_list_211 = cloud_tab_data[1]
+            kernel_tables_211 = cloud_tab_data[1]
             alpha_ref_211 = cloud_tab_data[3]
             q_tabu_arr_322 = cloud_tab_data[4]
-            s_data_list_322 = cloud_tab_data[5]
+            kernel_tables_322 = cloud_tab_data[5]
             alpha_ref_322 = cloud_tab_data[7]
             auto_cloud_choice = True
             cloud_active = True
         else:
             q_tabu_arr = cloud_tab_data[0]
-            s_data_list = cloud_tab_data[1]
+            kernel_tables = cloud_tab_data[1]
             if len(cloud_tab_data) >= 4:
                 alpha_ref = cloud_tab_data[3]
             cloud_active = True
@@ -4327,15 +4037,11 @@ def _detection_rate_Mtot_q_single(
         mass_updated_by_cloud = False
         Xi_1 = np.nan
 
-        # CLOUD MODULE:
-        # Sample cloud parameters and evaluate the cloud-induced dissipation if applicable.
-        # I moved it up so that we can then use the updated M1
-        # in the rest of the calculation (e.g., for the GW-only capture rate).
+        # Use the evolved host mass even for GW-only capture.
         alpha_current = alpha_initial
         qc_current = 0.0
         cloud_mode_1 = 0.0
         state_valid = True
-        cloud_q_extrapolated = False
 
         if cloud_active:
             # this is the initial alpha
@@ -4353,7 +4059,7 @@ def _detection_rate_Mtot_q_single(
                 qc211_current = 0.0
                 qc322_current = 0.0
                 if len(qc_log_alpha_axis) > 0:
-                    qc211_current, qc322_current, alpha_current, chi_current, state_valid = _cloud_evolution_at_age(
+                    qc211_current, qc322_current, alpha_current, _, state_valid = _cloud_evolution_at_age(
                         BH_age_1_yr, mu, alpha_initial, cloud_f_GeV, Xi_1,
                         qc_log_alpha_axis, qc_log_f_axis, qc_chi_axis,
                         qc_time_axis_211, qc_log_grid_211, qc_time_axis_322, qc_log_grid_322,
@@ -4363,12 +4069,7 @@ def _detection_rate_Mtot_q_single(
 
                 if auto_cloud_choice and len(qc_log_alpha_axis) > 0:
                     # q_c is already mu*N/M(t), for both modern and legacy inputs.
-                    # Cloud-existence and dominance rule:
-                    # important logic:
-                    # 1) if both states are below 1e-6, treat this MC draw as no
-                    #    cloud and keep the GW-only capture bound;
-                    # 2) otherwise use the state with the larger q_c and evaluate
-                    #    the enhancement with that state's S_*.npz response table.
+                    # Use the dominant state's kernel only above the cloud threshold.
                     if qc211_current > CLOUD_EXISTENCE_QC_THRESHOLD or qc322_current > CLOUD_EXISTENCE_QC_THRESHOLD:
                         if qc322_current > qc211_current:
                             qc_current = qc322_current
@@ -4398,7 +4099,6 @@ def _detection_rate_Mtot_q_single(
                 if not allow_invalid_cloud_state:
                     continue
                 alpha_current = alpha_initial
-                chi_current = Xi_1
                 qc_current = 0.0
                 qc211_current = 0.0
                 qc322_current = 0.0
@@ -4414,43 +4114,22 @@ def _detection_rate_Mtot_q_single(
                     q_tabu_arr, q_tabu_arr_211, q_tabu_arr_322,
                 ):
                     unsupported_cloud_ratios += 1
-                    cloud_q_extrapolated = True
                     if not allow_cloud_q_extrapolation:
                         continue
                 # Find the nearest tabulated mass-ratio response table for
                 # the dominant state selected above.
                 if auto_cloud_choice and cloud_mode_1 == 322.0:
-                    min_dq = 1e30
-                    idx_q = 0
-                    for iq in range(len(q_tabu_arr_322)):
-                        dq = abs(q_tabu_arr_322[iq] - q)
-                        if dq < min_dq:
-                            min_dq = dq
-                            idx_q = iq
-                    S_data_cloud = s_data_list_322[idx_q]
-                    chi_ref = S_data_cloud[0]
+                    idx_q = _nearest_response_index(q, q_tabu_arr_322)
+                    kernel_data = kernel_tables_322[idx_q]
                     alpha_ref = alpha_ref_322
                 elif auto_cloud_choice:
-                    min_dq = 1e30
-                    idx_q = 0
-                    for iq in range(len(q_tabu_arr_211)):
-                        dq = abs(q_tabu_arr_211[iq] - q)
-                        if dq < min_dq:
-                            min_dq = dq
-                            idx_q = iq
-                    S_data_cloud = s_data_list_211[idx_q]
-                    chi_ref = S_data_cloud[0]
+                    idx_q = _nearest_response_index(q, q_tabu_arr_211)
+                    kernel_data = kernel_tables_211[idx_q]
                     alpha_ref = alpha_ref_211
                 else:
-                    min_dq = 1e30
-                    idx_q = 0
-                    for iq in range(len(q_tabu_arr)):
-                        dq = abs(q_tabu_arr[iq] - q)
-                        if dq < min_dq:
-                            min_dq = dq
-                            idx_q = iq
-                    S_data_cloud = s_data_list[idx_q]
-                    chi_ref = S_data_cloud[0]
+                    idx_q = _nearest_response_index(q, q_tabu_arr)
+                    kernel_data = kernel_tables[idx_q]
+                yp_ref = kernel_data[0]
 
         # Cloud-host labels remain physical; observations use sorted masses.
         M1_obs = max(M1, M2)
@@ -4499,20 +4178,13 @@ def _detection_rate_Mtot_q_single(
 
         if cloud_active:
             if qc_current > 0.0 and 0.005 <= alpha_current <= 0.2:
-                if legacy_cloud_wbar:
-                    wbar_max_phys = cloud_wbar_max_phys_legacy(
-                        vmax, wmax_GW, q, alpha_current, qc_current,
-                        chi_ref, S_data_cloud, isotropic_inclinations,
-                        cloud_inclinations, alpha_ref,
-                    )
-                else:
-                    wbar_max_phys = cloud_wbar_max_phys(
-                        vmax, wmax_GW, q, alpha_current, qc_current,
-                        rho_p0, chi_ref, S_data_cloud, isotropic_inclinations,
-                        cloud_inclinations, alpha_ref,
-                        require_p_low=require_p_low,
-                        probability_threshold=probability_threshold,
-                    )
+                wbar_max_phys = cloud_wbar_max_phys(
+                    vmax, wmax_GW, q, alpha_current, qc_current,
+                    rho_p0, yp_ref, kernel_data, isotropic_inclinations,
+                    cloud_inclinations, alpha_ref,
+                    require_p_low=require_p_low,
+                    probability_threshold=probability_threshold,
+                )
         
         wbar_max_local = min(2.0, wbar_max_phys)
         
@@ -4660,37 +4332,38 @@ def _detection_rate_Mtot_q_single(
                 near_smbh_rate_et += detection_val_et
                 near_smbh_theta += 1.0
 
-            if M1_obs > 20.0:
+            gt20, gt50, lt05, lt03, joint, lt01 = _mass_cut_flags(M1_obs, q_obs)
+            if gt20:
                 m1_gt20_merger_rate += merger_val
                 m1_gt20_rate += detection_val
                 m1_gt20_rate_et += detection_val_et
                 m1_gt20_theta += 1.0
 
-            if M1_obs > 50.0:
+            if gt50:
                 m1_gt50_merger_rate += merger_val
                 m1_gt50_rate += detection_val
                 m1_gt50_rate_et += detection_val_et
                 m1_gt50_theta += 1.0
 
-            if q_obs < 0.5:
+            if lt05:
                 q_lt05_merger_rate += merger_val
                 q_lt05_rate += detection_val
                 q_lt05_rate_et += detection_val_et
                 q_lt05_theta += 1.0
 
-            if q_obs < 0.3:
+            if lt03:
                 q_lt03_merger_rate += merger_val
                 q_lt03_rate += detection_val
                 q_lt03_rate_et += detection_val_et
                 q_lt03_theta += 1.0
 
-            if M1_obs > 50.0 and q_obs < 0.3:
+            if joint:
                 m1_gt50_q_lt03_merger_rate += merger_val
                 m1_gt50_q_lt03_rate += detection_val
                 m1_gt50_q_lt03_rate_et += detection_val_et
                 m1_gt50_q_lt03_theta += 1.0
 
-            if q_obs < 0.1:
+            if lt01:
                 q_lt01_merger_rate += merger_val
                 q_lt01_rate += detection_val
                 q_lt01_rate_et += detection_val_et
@@ -4826,6 +4499,51 @@ def _sample_batches_to_dict(
     return samples
 
 
+def _prepare_rate_detectors(
+    detection_volume, detector, dL2_tab_data, Vdet_cosmo_tab_data,
+    detector_et, dL2_tab_data_et, Vdet_cosmo_tab_data_et,
+):
+    """Mirror the primary detector when no secondary input is supplied."""
+    mirror_primary = (
+        detector_et is None
+        and (dL2_tab_data_et is None or dL2_tab_data_et is dL2_tab_data)
+        and (Vdet_cosmo_tab_data_et is None or Vdet_cosmo_tab_data_et is Vdet_cosmo_tab_data)
+    )
+    if mirror_primary:
+        dL2_tab_data_et = dL2_tab_data
+        Vdet_cosmo_tab_data_et = Vdet_cosmo_tab_data
+    detector_asd = detector_asd_et = None
+    if detection_volume:
+        detector_asd = _fallback_detector_asd(detector, dL2_tab_data, Vdet_cosmo_tab_data)
+        detector_asd_et = detector_asd if mirror_primary else _fallback_detector_asd(
+            detector_et, dL2_tab_data_et, Vdet_cosmo_tab_data_et, require_identity=True,
+        )
+    return mirror_primary, dL2_tab_data_et, Vdet_cosmo_tab_data_et, detector_asd, detector_asd_et
+
+
+def _prepare_rate_cloud(
+    cloud, mu, cloud_tab_data, cloud_qc_tab_data, cloud_inclinations,
+    require_p_low, probability_threshold,
+):
+    """Resolve state selection and check the requested runtime probability cut."""
+    cloud_qc_tab_data = _coerce_cloud_qc_tab_data(cloud_qc_tab_data)
+    if not 0.0 < probability_threshold <= 1.0:
+        raise ValueError("probability_threshold must lie in (0, 1]")
+    if cloud and cloud_qc_tab_data is not None and cloud_tab_data is None:
+        cloud_tab_data = prepare_cloud_choice_tab_data(
+            require_probability_kernel=require_p_low
+        )
+    if cloud and cloud_tab_data is None:
+        raise ValueError("cloud=True requires explicit cloud response input tables")
+    if cloud and (not np.isfinite(mu) or mu <= 0.0):
+        raise ValueError("Cloud boson mass mu must be finite and positive")
+    if cloud and require_p_low:
+        _validate_probability_kernel_payload(cloud_tab_data)
+    if cloud_tab_data is not None and len(cloud_tab_data) >= 3:
+        cloud_inclinations = np.asarray(cloud_tab_data[2], dtype=float)
+    return cloud_tab_data, cloud_qc_tab_data, cloud_inclinations
+
+
 def detection_rate_Mtot_q(
     Mtot: float,
     q: float,
@@ -4865,7 +4583,7 @@ def detection_rate_Mtot_q(
     r_infl_A: float | None = R_INFL_A_DEFAULT,
     r_infl_B: float | None = R_INFL_B_DEFAULT,
     n_batches: int = 1,
-    legacy_cloud_wbar: bool = False,
+    *,
     dL2_tab_data_et: object = None,
     Vdet_cosmo_tab_data_et: object = None,
     spin_distribution: str | int = SPIN_DISTRIBUTION_DEFAULT,
@@ -4955,7 +4673,6 @@ def detection_rate_Mtot_q(
             ``log10(r_infl/pc)=A*log10(M_SMBH/1e8 Msun)+B``.
         r_infl_B (float | None): Intercept in that physical-radius relation.
         n_batches (int): Number of independent Monte Carlo batches.
-        legacy_cloud_wbar (bool): Use historical S-table capture logic.
         require_p_low (bool): Ignore cloud energy-kernel points whose total
             transition probability exceeds ``probability_threshold``.
         probability_threshold (float): Maximum accepted total transition probability.
@@ -4992,46 +4709,15 @@ def detection_rate_Mtot_q(
     _, r_max_model_selector, r_infl_A_value, r_infl_B_value = (
         _prepare_r_max_model_parameters(r_max_model, r_infl_A, r_infl_B)
     )
-    # Preserve old notebook calls: when no ET payload is supplied, the added
-    # ET fields mirror the primary detector. Production dual-detector scans
-    # pass the detector-specific ET tables explicitly.
-    mirror_primary = (
-        detector_et is None
-        and (dL2_tab_data_et is None or dL2_tab_data_et is dL2_tab_data)
-        and (Vdet_cosmo_tab_data_et is None or Vdet_cosmo_tab_data_et is Vdet_cosmo_tab_data)
+    (mirror_primary, dL2_tab_data_et, Vdet_cosmo_tab_data_et,
+     detector_asd, detector_asd_et) = _prepare_rate_detectors(
+        detection_volume, detector, dL2_tab_data, Vdet_cosmo_tab_data,
+        detector_et, dL2_tab_data_et, Vdet_cosmo_tab_data_et,
     )
-    if mirror_primary:
-        dL2_tab_data_et = dL2_tab_data
-        Vdet_cosmo_tab_data_et = Vdet_cosmo_tab_data
-    detector_asd = detector_asd_et = None
-    if detection_volume:
-        detector_asd = _fallback_detector_asd(detector, dL2_tab_data, Vdet_cosmo_tab_data)
-        detector_asd_et = detector_asd if mirror_primary else _fallback_detector_asd(
-            detector_et, dL2_tab_data_et, Vdet_cosmo_tab_data_et, require_identity=True,
-        )
-    cloud_qc_tab_data = _coerce_cloud_qc_tab_data(cloud_qc_tab_data)
-    if not 0.0 < probability_threshold <= 1.0:
-        raise ValueError("probability_threshold must lie in (0, 1]")
-    if legacy_cloud_wbar and require_p_low:
-        raise ValueError("require_p_low is unavailable with legacy_cloud_wbar")
-    if legacy_cloud_wbar and cloud:
-        if cloud_tab_data is None:
-            raise ValueError(
-                "legacy_cloud_wbar=True requires cloud_tab_data from "
-                "load_cloud_data_legacy"
-            )
-    if cloud and cloud_qc_tab_data is not None and cloud_tab_data is None:
-        cloud_tab_data = prepare_cloud_choice_tab_data(
-            require_probability_kernel=require_p_low
-        )
-    if cloud and cloud_tab_data is None:
-        raise ValueError("cloud=True requires explicit cloud response input tables")
-    if cloud and (not np.isfinite(mu) or mu <= 0.0):
-        raise ValueError("Cloud boson mass mu must be finite and positive")
-    if cloud and require_p_low:
-        _validate_probability_kernel_payload(cloud_tab_data)
-    if cloud_tab_data is not None and len(cloud_tab_data) >= 3:
-        cloud_inclinations = np.asarray(cloud_tab_data[2], dtype=float)
+    cloud_tab_data, cloud_qc_tab_data, cloud_inclinations = _prepare_rate_cloud(
+        cloud, mu, cloud_tab_data, cloud_qc_tab_data, cloud_inclinations,
+        require_p_low, probability_threshold,
+    )
     results = [
         _detection_rate_Mtot_q_single(
             Mtot=Mtot, q=q, n=batch_size, beta=beta, e0=e0, p0=p0,
@@ -5058,7 +4744,6 @@ def detection_rate_Mtot_q(
             r_max_model=r_max_model_selector,
             r_infl_A=r_infl_A_value,
             r_infl_B=r_infl_B_value,
-            legacy_cloud_wbar=legacy_cloud_wbar,
             require_p_low=require_p_low,
             probability_threshold=probability_threshold,
             population_model=population_selector,
@@ -5114,7 +4799,7 @@ def detection_rate_tot_legacy(
     r_infl_B: float | None = R_INFL_B_DEFAULT,
     n_batches: int = 1,
     return_samples: bool = False,
-    legacy_cloud_wbar: bool = False,
+    *,
     dL2_tab_data_et: object = None,
     Vdet_cosmo_tab_data_et: object = None,
     spin_distribution: str | int = SPIN_DISTRIBUTION_DEFAULT,
@@ -5207,7 +4892,6 @@ def detection_rate_tot_legacy(
         r_infl_B (float | None): Intercept in that physical-radius relation.
         n_batches (int): Number of independent Monte Carlo batches.
         return_samples (bool): Return all attempted event draws when true.
-        legacy_cloud_wbar (bool): Use historical S-table capture logic.
         require_p_low (bool): Ignore cloud energy-kernel points whose total
             transition probability exceeds ``probability_threshold``.
         probability_threshold (float): Maximum accepted total transition probability.
@@ -5257,46 +4941,15 @@ def detection_rate_tot_legacy(
     _, r_max_model_selector, r_infl_A_value, r_infl_B_value = (
         _prepare_r_max_model_parameters(r_max_model, r_infl_A, r_infl_B)
     )
-    # Keep historical calls valid. A dual-detector production run supplies
-    # explicit ET-D tables; otherwise the appended fields mirror the primary
-    # detector rather than triggering hidden table generation.
-    mirror_primary = (
-        detector_et is None
-        and (dL2_tab_data_et is None or dL2_tab_data_et is dL2_tab_data)
-        and (Vdet_cosmo_tab_data_et is None or Vdet_cosmo_tab_data_et is Vdet_cosmo_tab_data)
+    (mirror_primary, dL2_tab_data_et, Vdet_cosmo_tab_data_et,
+     detector_asd, detector_asd_et) = _prepare_rate_detectors(
+        detection_volume, detector, dL2_tab_data, Vdet_cosmo_tab_data,
+        detector_et, dL2_tab_data_et, Vdet_cosmo_tab_data_et,
     )
-    if mirror_primary:
-        dL2_tab_data_et = dL2_tab_data
-        Vdet_cosmo_tab_data_et = Vdet_cosmo_tab_data
-    detector_asd = detector_asd_et = None
-    if detection_volume:
-        detector_asd = _fallback_detector_asd(detector, dL2_tab_data, Vdet_cosmo_tab_data)
-        detector_asd_et = detector_asd if mirror_primary else _fallback_detector_asd(
-            detector_et, dL2_tab_data_et, Vdet_cosmo_tab_data_et, require_identity=True,
-        )
-    cloud_qc_tab_data = _coerce_cloud_qc_tab_data(cloud_qc_tab_data)
-    if not 0.0 < probability_threshold <= 1.0:
-        raise ValueError("probability_threshold must lie in (0, 1]")
-    if legacy_cloud_wbar and require_p_low:
-        raise ValueError("require_p_low is unavailable with legacy_cloud_wbar")
-    if legacy_cloud_wbar and cloud:
-        if cloud_tab_data is None:
-            raise ValueError(
-                "legacy_cloud_wbar=True requires cloud_tab_data from "
-                "load_cloud_data_legacy"
-            )
-    if cloud and cloud_qc_tab_data is not None and cloud_tab_data is None:
-        cloud_tab_data = prepare_cloud_choice_tab_data(
-            require_probability_kernel=require_p_low
-        )
-    if cloud and cloud_tab_data is None:
-        raise ValueError("cloud=True requires explicit cloud response input tables")
-    if cloud and (not np.isfinite(mu) or mu <= 0.0):
-        raise ValueError("Cloud boson mass mu must be finite and positive")
-    if cloud and require_p_low:
-        _validate_probability_kernel_payload(cloud_tab_data)
-    if cloud_tab_data is not None and len(cloud_tab_data) >= 3:
-        cloud_inclinations = np.asarray(cloud_tab_data[2], dtype=float)
+    cloud_tab_data, cloud_qc_tab_data, cloud_inclinations = _prepare_rate_cloud(
+        cloud, mu, cloud_tab_data, cloud_qc_tab_data, cloud_inclinations,
+        require_p_low, probability_threshold,
+    )
     batch_outputs = [
         _detection_rate_tot_single(
             importance_sampling=_importance_sampling,
@@ -5327,7 +4980,6 @@ def detection_rate_tot_legacy(
             r_infl_A=r_infl_A_value,
             r_infl_B=r_infl_B_value,
             collect_samples=return_samples,
-            legacy_cloud_wbar=legacy_cloud_wbar,
             require_p_low=require_p_low,
             probability_threshold=probability_threshold,
             population_model=population_selector,
@@ -5487,7 +5139,7 @@ def detection_rate_tot(
     r_infl_B: float | None = R_INFL_B_DEFAULT,
     n_batches: int = 20,
     return_samples: bool = False,
-    legacy_cloud_wbar: bool = False,
+    *,
     dL2_tab_data_et: object = None,
     Vdet_cosmo_tab_data_et: object = None,
     spin_distribution: str | int = SPIN_DISTRIBUTION_DEFAULT,
@@ -5564,7 +5216,6 @@ def detection_rate_tot(
             log10(MSMBH/1e8 Msun); ignored by M-sigma.
         n_batches (int): Equal-size independent batches for Monte Carlo errors.
         return_samples (bool): Also return the weighted per-draw catalog.
-        legacy_cloud_wbar (bool): Explicitly select the historical S-table path.
         dL2_tab_data_et, Vdet_cosmo_tab_data_et (tuple | None): Optional ET tables.
         detector, detector_et (str | None): Noise curves for direct fallback.
             Tables from the get_* APIs retain their detector within the process.
@@ -5634,7 +5285,6 @@ def _detection_rate_tot_single(n: int = 1000000,
                             r_infl_A: float = R_INFL_A_DEFAULT,
                             r_infl_B: float = R_INFL_B_DEFAULT,
                             collect_samples: bool = False,
-                            legacy_cloud_wbar: bool = False,
                             dL2_tab_data_et: object = None,
                             Vdet_cosmo_tab_data_et: object = None,
                             spin_distribution: int = SPIN_DISTRIBUTION_UNIFORM,
@@ -5735,7 +5385,6 @@ def _detection_rate_tot_single(n: int = 1000000,
         r_infl_A (float): Power-law slope for the physical influence radius.
         r_infl_B (float): Power-law intercept ``log10(r_infl/pc)`` at ``1e8 Msun``.
         collect_samples (bool): Record one standardized catalog row per draw.
-        legacy_cloud_wbar (bool): Use historical S-table capture logic.
 
     Returns:
         tuple[DetectionRateResult, np.ndarray]: One rate estimate and its
@@ -5800,31 +5449,31 @@ def _detection_rate_tot_single(n: int = 1000000,
     # Unpack cloud response data if provided.
     #
     # A four-entry payload is the old single-state format:
-    #   (q_grid, S_tables, inclinations, alpha_ref).
+    #   (q_grid, kernel_tables, inclinations, alpha_ref).
     # An eight-entry payload is the new automatic-choice format:
     #   [same four entries for 211] + [same four entries for 322].
     q_tabu_arr = np.zeros(0)
-    s_data_list = [np.zeros((6, 300))]
+    kernel_tables = [np.zeros((6, 300))]
     alpha_ref = 0.1
     auto_cloud_choice = False
     q_tabu_arr_211 = np.zeros(0)
-    s_data_list_211 = [np.zeros((6, 300))]
+    kernel_tables_211 = [np.zeros((6, 300))]
     alpha_ref_211 = 0.1
     q_tabu_arr_322 = np.zeros(0)
-    s_data_list_322 = [np.zeros((6, 300))]
+    kernel_tables_322 = [np.zeros((6, 300))]
     alpha_ref_322 = 0.1
     if cloud and cloud_tab_data is not None:
         if len(cloud_tab_data) >= 8:
             q_tabu_arr_211 = cloud_tab_data[0]
-            s_data_list_211 = cloud_tab_data[1]
+            kernel_tables_211 = cloud_tab_data[1]
             alpha_ref_211 = cloud_tab_data[3]
             q_tabu_arr_322 = cloud_tab_data[4]
-            s_data_list_322 = cloud_tab_data[5]
+            kernel_tables_322 = cloud_tab_data[5]
             alpha_ref_322 = cloud_tab_data[7]
             auto_cloud_choice = True
         else:
             q_tabu_arr = cloud_tab_data[0]
-            s_data_list = cloud_tab_data[1]
+            kernel_tables = cloud_tab_data[1]
             if len(cloud_tab_data) >= 4:
                 alpha_ref = cloud_tab_data[3]
 
@@ -5965,12 +5614,7 @@ def _detection_rate_tot_single(n: int = 1000000,
                 )
                 qc_current_1 = 0.0
                 # Both mode fractions are physical mu*N/M(t), with no extra rescaling.
-                # Cloud-existence and dominance rule:
-                # important logic:
-                # 1) if both states are below 1e-6, treat this MC draw as no
-                #    cloud and keep the GW-only capture bound;
-                # 2) otherwise use the state with the larger q_c and evaluate
-                #    the enhancement with that state's S_*.npz response table.
+                # Use the dominant state's kernel only above the cloud threshold.
                 if qc211_current_1 > CLOUD_EXISTENCE_QC_THRESHOLD or qc322_current_1 > CLOUD_EXISTENCE_QC_THRESHOLD:
                     if qc322_current_1 > qc211_current_1:
                         qc_current_1 = qc322_current_1
@@ -6043,36 +5687,18 @@ def _detection_rate_tot_single(n: int = 1000000,
                 # Find the nearest tabulated mass-ratio response table for
                 # the dominant state selected above.
                 if auto_cloud_choice and cloud_mode_1 == 322.0:
-                    min_dq = 1e30
-                    idx_q = 0
-                    for iq in range(len(q_tabu_arr_322)):
-                        dq = abs(q_tabu_arr_322[iq] - q)
-                        if dq < min_dq:
-                            min_dq = dq
-                            idx_q = iq
-                    S_data_1 = s_data_list_322[idx_q]
+                    idx_q = _nearest_response_index(q, q_tabu_arr_322)
+                    kernel_data_1 = kernel_tables_322[idx_q]
                     alpha_ref_1 = alpha_ref_322
                 elif auto_cloud_choice:
-                    min_dq = 1e30
-                    idx_q = 0
-                    for iq in range(len(q_tabu_arr_211)):
-                        dq = abs(q_tabu_arr_211[iq] - q)
-                        if dq < min_dq:
-                            min_dq = dq
-                            idx_q = iq
-                    S_data_1 = s_data_list_211[idx_q]
+                    idx_q = _nearest_response_index(q, q_tabu_arr_211)
+                    kernel_data_1 = kernel_tables_211[idx_q]
                     alpha_ref_1 = alpha_ref_211
                 else:
-                    min_dq = 1e30
-                    idx_q = 0
-                    for iq in range(len(q_tabu_arr)):
-                        dq = abs(q_tabu_arr[iq] - q)
-                        if dq < min_dq:
-                            min_dq = dq
-                            idx_q = iq
-                    S_data_1 = s_data_list[idx_q]
+                    idx_q = _nearest_response_index(q, q_tabu_arr)
+                    kernel_data_1 = kernel_tables[idx_q]
                     alpha_ref_1 = alpha_ref
-                chi_ref_1 = S_data_1[0]
+                yp_ref_1 = kernel_data_1[0]
                 n_incl = len(cloud_inclinations)
                 inclination_index = sample_inclination_row(
                     n_incl, isotropic_inclinations, cloud_inclinations
@@ -6083,6 +5709,7 @@ def _detection_rate_tot_single(n: int = 1000000,
         M1_obs = max(M1, M2)
         M2_obs = min(M1, M2)
         q_obs = M2_obs / M1_obs
+        gt20, gt50, lt05, lt03, joint, lt01 = _mass_cut_flags(M1_obs, q_obs)
         if collect_samples:
             sample_data[i, SAMPLE_M1] = M1_obs
             sample_data[i, SAMPLE_M2] = M2_obs
@@ -6093,11 +5720,11 @@ def _detection_rate_tot_single(n: int = 1000000,
             sample_data[i, SAMPLE_CLOUD_HOST_Q] = q
             sample_data[i, SAMPLE_CLOUD_STATE_FALLBACK] = not state_valid
             sample_data[i, SAMPLE_CLOUD_RESPONSE_Q_EXTRAPOLATED] = cloud_q_extrapolated
-            sample_data[i, SAMPLE_M1_GT20] = 1.0 if M1_obs > 20.0 else 0.0
-            sample_data[i, SAMPLE_M1_GT50] = 1.0 if M1_obs > 50.0 else 0.0
-            sample_data[i, SAMPLE_Q_LT05] = 1.0 if q_obs < 0.5 else 0.0
-            sample_data[i, SAMPLE_Q_LT03] = 1.0 if q_obs < 0.3 else 0.0
-            sample_data[i, SAMPLE_Q_LT01] = 1.0 if q_obs < 0.1 else 0.0
+            sample_data[i, SAMPLE_M1_GT20] = gt20
+            sample_data[i, SAMPLE_M1_GT50] = gt50
+            sample_data[i, SAMPLE_Q_LT05] = lt05
+            sample_data[i, SAMPLE_Q_LT03] = lt03
+            sample_data[i, SAMPLE_Q_LT01] = lt01
 
         # 1. Sample rho_p0
         logrho_p0 = np.random.uniform(logrho_p0_min, logrho_p0_max)
@@ -6161,37 +5788,22 @@ def _detection_rate_tot_single(n: int = 1000000,
 
         if cloud and (len(q_tabu_arr) > 0 or auto_cloud_choice):
             if qc_current_1 > 0.0 and 0.005 <= alpha1_current <= 0.2:
-                if legacy_cloud_wbar:
-                    wbar_max_phys = cloud_wbar_max_phys_legacy(
-                        vmax,
-                        wmax_GW,
-                        q,
-                        alpha1_current,
-                        qc_current_1,
-                        chi_ref_1,
-                        S_data_1,
-                        isotropic_inclinations,
-                        cloud_inclinations,
-                        alpha_ref_1,
-                        inclination_index,
-                    )
-                else:
-                    wbar_max_phys = cloud_wbar_max_phys(
-                        vmax,
-                        wmax_GW,
-                        q,
-                        alpha1_current,
-                        qc_current_1,
-                        rho_p0,
-                        chi_ref_1,
-                        S_data_1,
-                        isotropic_inclinations,
-                        cloud_inclinations,
-                        alpha_ref_1,
-                        inclination_index,
-                        require_p_low=require_p_low,
-                        probability_threshold=probability_threshold,
-                    )
+                wbar_max_phys = cloud_wbar_max_phys(
+                    vmax,
+                    wmax_GW,
+                    q,
+                    alpha1_current,
+                    qc_current_1,
+                    rho_p0,
+                    yp_ref_1,
+                    kernel_data_1,
+                    isotropic_inclinations,
+                    cloud_inclinations,
+                    alpha_ref_1,
+                    inclination_index,
+                    require_p_low=require_p_low,
+                    probability_threshold=probability_threshold,
+                )
                 
                 
         if collect_samples:
@@ -6418,37 +6030,37 @@ def _detection_rate_tot_single(n: int = 1000000,
                     1.0 if r_over_rG <= 500.0 else 0.0
                 )
 
-            if M1_obs > 20.0:
+            if gt20:
                 m1_gt20_merger_rate += merger_val
                 m1_gt20_rate += detection_val
                 m1_gt20_rate_et += detection_val_et
                 m1_gt20_theta += 1.0
 
-            if M1_obs > 50.0:
+            if gt50:
                 m1_gt50_merger_rate += merger_val
                 m1_gt50_rate += detection_val
                 m1_gt50_rate_et += detection_val_et
                 m1_gt50_theta += 1.0
 
-            if q_obs < 0.5:
+            if lt05:
                 q_lt05_merger_rate += merger_val
                 q_lt05_rate += detection_val
                 q_lt05_rate_et += detection_val_et
                 q_lt05_theta += 1.0
 
-            if q_obs < 0.3:
+            if lt03:
                 q_lt03_merger_rate += merger_val
                 q_lt03_rate += detection_val
                 q_lt03_rate_et += detection_val_et
                 q_lt03_theta += 1.0
 
-            if M1_obs > 50.0 and q_obs < 0.3:
+            if joint:
                 m1_gt50_q_lt03_merger_rate += merger_val
                 m1_gt50_q_lt03_rate += detection_val
                 m1_gt50_q_lt03_rate_et += detection_val_et
                 m1_gt50_q_lt03_theta += 1.0
 
-            if q_obs < 0.1:
+            if lt01:
                 q_lt01_merger_rate += merger_val
                 q_lt01_rate += detection_val
                 q_lt01_rate_et += detection_val_et

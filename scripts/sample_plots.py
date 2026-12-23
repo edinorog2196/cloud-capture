@@ -16,9 +16,9 @@ from matplotlib.ticker import (
 )
 
 if __package__:
-    from .style import format_value_error
+    from .style import PowerTen, format_value_error
 else:
-    from style import format_value_error
+    from style import PowerTen, format_value_error
 
 
 SAMPLE_LABELS = {
@@ -114,29 +114,6 @@ def _pi_fraction_label(angle: float) -> str:
         return rf"${coefficient}\pi$"
     numerator_text = rf"{coefficient}\pi"
     return rf"$\frac{{{numerator_text}}}{{{denominator}}}$"
-
-
-def _set_inclination_ticks(ax: Axes, angles: np.ndarray) -> None:
-    """Label available inclination angles as readable multiples of pi.
-
-    Args:
-        ax (Axes): Matplotlib axis receiving inclination ticks.
-        angles (np.ndarray): Available inclination angles in radians.
-
-    Returns:
-        None: Updates the supplied axis in place.
-    """
-    available_angles = np.unique(np.asarray(angles, dtype=float))
-    if available_angles.size > 9:
-        tick_indices = np.unique(
-            np.rint(np.linspace(0, available_angles.size - 1, 9)).astype(int)
-        )
-        available_angles = available_angles[tick_indices]
-    ax.set_xlim(0.0, np.pi)
-    ax.set_xticks(available_angles)
-    ax.set_xticklabels([
-        _pi_fraction_label(angle) for angle in available_angles
-    ])
 
 
 def _cos_tick_label(value: float) -> str:
@@ -569,7 +546,9 @@ def plot_sample_distributions(
     return fig, axes
 
 
-def plot_intrinsic_rate_distributions(models, panels, output_path, *, title=None):
+def plot_intrinsic_rate_distributions(
+    models, panels, output_path, *, title=None, layout="standard",
+):
     """Compare absolute intrinsic-rate histograms with independent-batch errors.
 
     For equal-sized batches b, dR/dQ in bin j is estimated by
@@ -581,8 +560,14 @@ def plot_intrinsic_rate_distributions(models, panels, output_path, *, title=None
     Catalog merger weights are in Mpc^-3 yr^-1; output densities are in
     Gpc^-3 yr^-1 per linear unit or per dex. Edges must cover every positive
     valid draw. Bands are +/- one batch standard error, not 90% intervals.
-    Uses the paper's segregation-panel layout and saves only a PDF.
+    The influence-radius and segregation comparisons put totals beside the
+    panels and draw errors at bin centers. The standard layout lists totals
+    in the legend and shades the full bin widths.
     """
+    side_legends = {"influence": ((1.15, 1.11), 2), "segregation": ((1., 1.1), 5)}
+    if layout != "standard" and layout not in side_legends:
+        raise ValueError(f"Unknown intrinsic-rate layout {layout!r}")
+    side_totals = layout in side_legends
     fig, axes = plt.subplots(int(np.ceil(len(panels)/2)), 2, figsize=(8, 6),
                              constrained_layout=True, squeeze=False)
     maxima = np.zeros(len(panels))
@@ -595,8 +580,15 @@ def plot_intrinsic_rate_distributions(models, panels, output_path, *, title=None
             np.bincount(batch_ids, minlength=estimate.n_batches), batch_size)
         total = 1e9 * estimate.mean.rate_merger
         total_error = 1e9 * estimate.stderr.rate_merger
-        legend = label + rf", ${{\cal R}}={format_value_error(total, total_error)}$"
         color = f'C{model_index}'
+        rate_text = rf"{{\cal R}}={format_value_error(total, total_error)}"
+        if side_totals:
+            legend = label
+            fig.text(1.025, 0.6 - 0.05 * model_index,
+                     rf"${rate_text}\ \mathrm{{Gpc}}^{{-3}}\,\mathrm{{yr}}^{{-1}}$",
+                     fontsize=16, color=color)
+        else:
+            legend = f"{label}, ${rate_text}$"
         for panel_index, (ax, panel) in enumerate(zip(axes.flat, panels)):
             field, edges, logarithmic, xlabel, ylabel = panel
             widths = np.diff(np.log10(edges)) if logarithmic else np.diff(edges)
@@ -614,10 +606,17 @@ def plot_intrinsic_rate_distributions(models, panels, output_path, *, title=None
             np.testing.assert_allclose(np.sum(rate*widths), total, rtol=2e-12)
             maxima[panel_index] = max(maxima[panel_index], rate.max())
             ax.stairs(rate, edges, color=color, linewidth=1.8, label=legend)
-            lower = np.where(rate > 0, np.maximum(rate-error, np.finfo(float).tiny), np.nan)
-            upper = np.where(rate > 0, rate+error, np.nan)
-            ax.stairs(upper, edges, baseline=lower, fill=True,
-                      color=color, alpha=.16, linewidth=0)
+            floor = .01 * rate if side_totals else np.finfo(float).tiny
+            lower = np.where(rate > 0, np.maximum(rate - error, floor), np.nan)
+            upper = np.where(rate > 0, rate + error, np.nan)
+            if side_totals:
+                centers = (np.sqrt(edges[:-1] * edges[1:]) if logarithmic else
+                           .5 * (edges[:-1] + edges[1:]))
+                ax.fill_between(centers, lower, upper, step="mid", color=color,
+                                alpha=.16, linewidth=0)
+            else:
+                ax.stairs(upper, edges, baseline=lower, fill=True,
+                          color=color, alpha=.16, linewidth=0)
             ax.set_xlabel(xlabel, fontsize=16)
             ax.set_ylabel(ylabel, fontsize=12)
             ax.set_yscale('log')
@@ -629,10 +628,107 @@ def plot_intrinsic_rate_distributions(models, panels, output_path, *, title=None
     for ax in list(axes.flat)[len(panels):]:
         ax.set_visible(False)
     handles, labels = axes.flat[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc='lower center', bbox_to_anchor=(.5, 1.0),
-               frameon=False, fontsize=12, ncols=2)
-    fig.suptitle(title, fontsize=18, y=1.20)
+    if side_totals:
+        anchor, columns = side_legends[layout]
+        fig.legend(handles=handles, frameon=False, fontsize=12, bbox_to_anchor=anchor,
+                   ncols=columns)
+    else:
+        fig.legend(handles, labels, loc='lower center', bbox_to_anchor=(.5, 1.0),
+                   frameon=False, fontsize=12, ncols=2)
+    fig.suptitle(title, fontsize=18, y=1.15 if side_totals else 1.20)
     destination = Path(output_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(destination, format='pdf', bbox_inches='tight')
     return fig, axes
+
+
+def plot_population_prescriptions(
+    comparison_catalog, prescriptions, output_path, *, cloud, layout, title,
+):
+    """Compare influence radii or mass segregation at fixed capture physics.
+
+    Each model uses the same bin edges and the absolute batch-averaged
+    densities from plot_intrinsic_rate_distributions. Verify that the sum
+    of valid event weights divided by all draws recovers the merger rate.
+    """
+    models = {}
+    radii, ratios = [], []
+    for label, prescription in prescriptions.items():
+        estimate, catalog = comparison_catalog(cloud=cloud, **prescription)
+        weights = catalog["merger_weight"]
+        valid = catalog["valid"] & np.isfinite(weights) & (weights > 0)
+        np.testing.assert_allclose(
+            weights[valid].sum() / estimate.n_samples, estimate.mean.rate_merger, rtol=2e-12,
+        )
+        models[label] = (estimate, catalog)
+        radii.append(catalog["r_pc"][valid])
+        ratios.append(catalog["q"][valid])
+        print(f"{label:42s}: R_merge = {1e9 * estimate.mean.rate_merger:.4g} "
+              f"+/- {1e9 * estimate.stderr.rate_merger:.2g} Gpc^-3 yr^-1")
+
+    # Use one set of bin edges across all prescriptions in this figure.
+    r, q = np.concatenate(radii), np.concatenate(ratios)
+    params = comparison_catalog.parameters
+    r_edges = np.geomspace(np.nextafter(r.min(), 0.), np.nextafter(r.max(), np.inf), 41)
+    q_edges = np.linspace(np.nextafter(q.min(), -np.inf), np.nextafter(q.max(), np.inf), 31)
+    mass_edges = np.linspace(2 * params["MBH_MIN"], 2 * params["MBH_MAX"], 31)
+    host_edges = np.geomspace(params["MSMBH_MIN"], params["MSMBH_MAX"], 31)
+    panels = (
+        ("r_pc", r_edges, True, r"$r\ [{\rm pc}]$",
+         r"$d{\cal R}/d\log_{10}(r/{\rm pc})\ [\mathrm{Gpc}^{-3}\,\mathrm{yr}^{-1}\,\mathrm{dex}^{-1}]$"),
+        ("Mtot", mass_edges, False, r"$M_{\rm tot}\ [M_\odot]$",
+         r"$d{\cal R}/dM_{\rm tot}\ [\mathrm{Gpc}^{-3}\,\mathrm{yr}^{-1}\,M_\odot^{-1}]$"),
+        ("q", q_edges, False, r"$q=M_2/M_{1,\mathrm{f}}$",
+         r"$d{\cal R}/dq\ [\mathrm{Gpc}^{-3}\,\mathrm{yr}^{-1}]$"),
+        ("MSMBH", host_edges, True, r"$M_{\rm SMBH}\ [M_\odot]$",
+         r"$d{\cal R}/d\log_{10}(M_{\rm SMBH}/M_\odot)\ [\mathrm{Gpc}^{-3}\,\mathrm{yr}^{-1}\,\mathrm{dex}^{-1}]$"),
+    )
+    return plot_intrinsic_rate_distributions(
+        models, panels, output_path, layout=layout, title=title,
+    )
+
+
+def plot_capture_channels(comparison_catalog, p0, output_path, *, rg_pc_per_msun):
+    r"""Compare GW and cloud capture with the same segregation parameter.
+
+    Express nuclear radii as r/r_g = r c^2/(G M_SMBH), where rg_pc_per_msun
+    is G/c^2 in pc per solar mass. Use independent batches to estimate
+    errors on the rate densities of arXiv:2609.12052v1, Eq. (S58).
+    """
+    comparison_parameters = comparison_catalog.parameters
+    models = {}
+    for label, cloud_enabled in ((r"${\rm SC\textrm{-}enhanced}$", True),
+                                  (r"${\rm GW\textrm{-}capture}$", False)):
+        estimate, catalog = comparison_catalog(cloud=cloud_enabled, p0=p0)
+        catalog = dict(catalog)
+        catalog["r_over_rG"] = catalog["r_pc"] / (rg_pc_per_msun * catalog["MSMBH"])
+        models[label] = (estimate, catalog)
+        print(f"{label}, p0={p0}: R_merge = {1e9*estimate.mean.rate_merger:.5g} "
+              f"+/- {1e9*estimate.stderr.rate_merger:.3g} Gpc^-3 yr^-1 (MC standard error); "
+              f"{estimate.n_samples:,} samples, {estimate.n_batches} batches")
+
+    panels = []
+    for field, logarithmic, n_edges, xlabel, ylabel in (
+        ("r_over_rG", True, 41, r"$r/r_{g,{\rm SMBH}}$",
+         r"$d{\cal R}/d\log_{10}(r/r_{g,{\rm SMBH}})\ [{\rm Gpc}^{-3}\,{\rm yr}^{-1}\,{\rm dex}^{-1}]$"),
+        ("Mtot", False, 31, r"$M_{\rm tot}\ [M_\odot]$",
+         r"$d{\cal R}/dM_{\rm tot}\ [{\rm Gpc}^{-3}\,{\rm yr}^{-1}\,M_\odot^{-1}]$"),
+        ("q", False, 31, r"$q=M_2/M_{1,{\rm f}}$",
+         r"$d{\cal R}/dq\ [{\rm Gpc}^{-3}\,{\rm yr}^{-1}]$"),
+        ("MSMBH", True, 41, r"$M_{\rm SMBH}\ [M_\odot]$",
+         r"$d{\cal R}/d\log_{10}(M_{\rm SMBH}/M_\odot)\ [{\rm Gpc}^{-3}\,{\rm yr}^{-1}\,{\rm dex}^{-1}]$"),
+    ):
+        values = np.concatenate([
+            cat[field][cat["valid"] & (cat["merger_weight"] > 0)]
+            for _, cat in models.values()
+        ])
+        edge_limits = (np.nextafter(values.min(), -np.inf),
+                       np.nextafter(values.max(), np.inf), n_edges)
+        edges = np.geomspace(*edge_limits) if logarithmic else np.linspace(*edge_limits)
+        panels.append((field, edges, logarithmic, xlabel, ylabel))
+
+    return plot_intrinsic_rate_distributions(
+        models, panels, output_path,
+        title=r"${\rm Segregation\ comparison},\ p_0=" + str(p0) + "$" + "\n"
+              + rf"$\mu={PowerTen(comparison_parameters['mu']).strip('$')}\ {{\rm eV}},\ f={PowerTen(comparison_parameters['cloud_f_GeV']).strip('$')}\ {{\rm GeV}}$",
+    )

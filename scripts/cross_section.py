@@ -1,7 +1,7 @@
 """Capture boundaries and gravitational-focusing cross sections.
 
-Used by generate_S to turn tabulated cloud energy losses into speed-dependent
-capture responses, with a separate analytic GW-only reference."""
+Integrate all disconnected capture intervals at each pericenter orientation
+for an independent check against the analytic GW-only reference."""
 
 import numpy as np
 from scipy.optimize import brentq

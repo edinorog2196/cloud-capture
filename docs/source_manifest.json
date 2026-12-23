@@ -21,7 +21,7 @@
   },
   {
     "path": "cluster/build_package.py",
-    "source_sha256": "7cead84c96eff9d806571b729dadd5db3922cce263f786c8f4117c13f3824c66"
+    "source_sha256": "21c5fe2c7a8480e77c014f0d58c238caa9dc99a8fa1780ec281dadfa4a27a563"
   },
   {
     "path": "cluster/launch_balanced_cloud_grid.sh",
@@ -29,7 +29,7 @@
   },
   {
     "path": "cluster/launch_capture_transfers.slurm",
-    "source_sha256": "c31a0dfafe4df8f48408d519b6314b5c7884f9d6854b80206b9f75941b617345"
+    "source_sha256": "5f7cc7392ef334b673447690e807c0b0d576e6c1e719f97f04fe5a33688e8c0c"
   },
   {
     "path": "cluster/launch_cloud_grid.slurm",
@@ -37,7 +37,7 @@
   },
   {
     "path": "cluster/launch_detection_rates.slurm",
-    "source_sha256": "1f8d5c0b04230c4a200dbf7c39f359a7c48dc0aeffc57f368461c76eb6a6ff5a"
+    "source_sha256": "b3b91458556d74c7e65efb88ef3a192d4ad4d396bae1f23f9eb74cf2fc276ad9"
   },
   {
     "path": "cluster/launch_suite.sh",
@@ -70,6 +70,10 @@
   {
     "path": "cluster/submit_detection_rate_scan.sh",
     "source_sha256": "2822a571f67eb3f77c8a9282631001b648c2517a32af1857cf618fa573da579a"
+  },
+  {
+    "path": "cluster/worker_runtime.sh",
+    "source_sha256": "f2f94007a4c6ac163762241ca95b5df292d82bfbf1db76730ae03bee082b85ab"
   },
   {
     "path": "data/historical/rates.sha256",
@@ -153,7 +157,7 @@
   },
   {
     "path": "notebooks/plot_transfer_results.ipynb",
-    "source_sha256": "1c2f8a04662a7e4b6336ae4a3984f65b77b18aee573f2d328bcaa2ecceb4e5ab"
+    "source_sha256": "317cb5d061ef06f52cc8cad709d1eddf566baef803ab0490822c143787c367dd"
   },
   {
     "path": "notebooks/probabilities.ipynb",
@@ -161,7 +165,7 @@
   },
   {
     "path": "notebooks/rate_analysis.ipynb",
-    "source_sha256": "69b09d02f8ae3f117d15ae33ce7f964703ba49cb9fb489c314f3d0f950e1ee40"
+    "source_sha256": "f72ffe7a6ad356cc48bf8d3e838d690b20af0080cf8f9d202d991567bf28b209"
   },
   {
     "path": "pyproject.toml",
@@ -169,7 +173,7 @@
   },
   {
     "path": "requirements-dev.lock",
-    "source_sha256": "48329063da8f36b9e7224b611a78b9fe3ed72b4f72260d9d52d240b4bd27b565"
+    "source_sha256": "4f219aab778ac860694ff909589b52f98f711fbfd56d68a6bb9362500a04a454"
   },
   {
     "path": "requirements-dev.txt",
@@ -177,11 +181,11 @@
   },
   {
     "path": "requirements.lock",
-    "source_sha256": "46adb7d1a30ae91832194a45568d5dfb6a70615d7c4aff2dfb888a7d05376c45"
+    "source_sha256": "64e766501ff2d062159fa2636161d9e2d201ef6a91061d25ccc6a4a58226fa19"
   },
   {
     "path": "requirements.txt",
-    "source_sha256": "c3f2d638d738d076b0a18fbd6114b896f5259b41591178e5a32a10c7abb46856"
+    "source_sha256": "98a69db67fa7a8c819fa3e011a14274f4597b87476ef06c04ef03f3fbbce549a"
   },
   {
     "path": "scripts/__init__.py",
@@ -229,11 +233,11 @@
   },
   {
     "path": "scripts/cloud_table_plots.py",
-    "source_sha256": "251dffde50d95e13799adeab9ba4e3a5b4ffa3344841905fe56e849a4c7b9e7d"
+    "source_sha256": "ffcee8d97180fb8b3b75c26625cc11cad73926907dbbdbaf0317bf1f5bc2a9da"
   },
   {
     "path": "scripts/compute_transfer.py",
-    "source_sha256": "aaba0adce2ffc4cbc599bda01a5e3c7dcfe06203822f7f5d235ab203d6353c59"
+    "source_sha256": "a7b20e4ec24ac3ae7d98ff80acf4c9115084b0ba48e30ddf9d0b5692fad9830e"
   },
   {
     "path": "scripts/continuum_grid.py",
@@ -241,19 +245,19 @@
   },
   {
     "path": "scripts/core.py",
-    "source_sha256": "adc40a6119cacb4ee1d25ebd803ab1373c5a5e8df0c58237d632eaf2ff558606"
+    "source_sha256": "114e3ec7d25420cf25ef65712342cb827b0cfa5670b10beebc543b75ff3ab237"
   },
   {
     "path": "scripts/cross_section.py",
-    "source_sha256": "4d2e7688a1d1d2734af49081b25ba5f51c7b9bd70230939c4f9c4a07b198fd3c"
+    "source_sha256": "0332dd92679cd74f26234ebfaa45d0d823067b74f78e5f1942a9fc2bffca7be4"
   },
   {
     "path": "scripts/data_io.py",
-    "source_sha256": "2a191546e61043c969475a1428a47bb0599dc353d3b500bdf41d48ec3c6bd12f"
+    "source_sha256": "78d3591317bd1dba96ff432223aa6c2b1e5ebef4dd9a18ea639ef242e53f055a"
   },
   {
     "path": "scripts/detection_scan_summary.py",
-    "source_sha256": "1f6055d95e6de056daaa39f9f3d27e6bf92625e2757267caf541bfe39e7a5f73"
+    "source_sha256": "df34064dda8b368cb8b725b7b953bb393f48947aa4afcb19dac885cfd0f666d7"
   },
   {
     "path": "scripts/detector_tables_scipy.py",
@@ -265,7 +269,7 @@
   },
   {
     "path": "scripts/encounter_analysis.py",
-    "source_sha256": "51939b6554797ea8e5e5d9a0f959cd7bebff945d404747ffd2e3508f900a2baa"
+    "source_sha256": "2d380138cc4cb53ebf4202c91add70338300f63635502d49a9f479dbadf57728"
   },
   {
     "path": "scripts/encounter_api/__init__.py",
@@ -288,16 +292,12 @@
     "source_sha256": "bc52378b409c4f60ae25df3165ffabcf7fbaed8ff02573082c4e3d7a3b4709cd"
   },
   {
-    "path": "scripts/encounter_api/b2f_saddle.py",
-    "source_sha256": "8ffde7c9707c5aa3e0696fbec982d32a1d1066bc76518b7cf33e884af12d2a86"
-  },
-  {
     "path": "scripts/encounter_api/config.py",
     "source_sha256": "ca0f0ed3c7ba0c30bdd3cdae5bb19de0a102707e29a46a28d350b5eb1e53e0c7"
   },
   {
     "path": "scripts/encounter_api/physics.py",
-    "source_sha256": "c4f08b9a5ec1d8843699242e5752fe0e8302ceec604de6466ccc6912f6baef06"
+    "source_sha256": "8c7e720866b1d9ee6aa71b64d9355ee20554b1b9056565aa2b024baf6c9a5008"
   },
   {
     "path": "scripts/encounter_api/settings.py",
@@ -305,15 +305,11 @@
   },
   {
     "path": "scripts/fast_rates.py",
-    "source_sha256": "cc109e1188f8d80b194f98012f082aa8fbb6ca90fdc48edee8b2b72e7ecd14e5"
-  },
-  {
-    "path": "scripts/generate_S.py",
-    "source_sha256": "60ca5b14bbf74041eb1ba159f1075bb6f1c09e4fd214e5d717b29719131018d0"
+    "source_sha256": "ec536feccc9f9f121a358b3b3923601160202ebff7186c28ccf90c0f000ffa8e"
   },
   {
     "path": "scripts/generate_enhancement.py",
-    "source_sha256": "f974cab309ccbb030f360452824c2d449703e307c2c8d83b91a3d84a93d38a79"
+    "source_sha256": "bd3cfb7dc42a9376ae4af811e7f3503edac7e3dc3f13d56a8b373f28ffe79202"
   },
   {
     "path": "scripts/gn_model.py",
@@ -333,7 +329,7 @@
   },
   {
     "path": "scripts/plot_rates.py",
-    "source_sha256": "b551733a59844ffd3edc47b1d91bfe4a119a227d657c7ff39bebae48e300a71e"
+    "source_sha256": "cc15f5b2edba353ce0164c1bb7595f654e974d67ab246cdf860f3536a0f0610c"
   },
   {
     "path": "scripts/qc_auger.py",
@@ -361,15 +357,15 @@
   },
   {
     "path": "scripts/run_detection_rate_task.py",
-    "source_sha256": "5eeedfc66e602dcd42187c532575c65c71fddce42d78aa0683f0b334aa516c76"
+    "source_sha256": "5db603b022da5478f7e9680938418b60b1ab3e6365f2e7a60cd68e7e4c645fb4"
   },
   {
     "path": "scripts/sample_plots.py",
-    "source_sha256": "49ec9dd29d939183174ad3fda71c3ff6269eb2bd6a7e42f1be9ba3fae71203b8"
+    "source_sha256": "4beef768557c51b9d1ec0c47d3ca499998ca191fd1bf72f555a11ae384c7f73a"
   },
   {
     "path": "scripts/style.py",
-    "source_sha256": "930f1b28922e351651a4d2fef3c628c1661e46ccf25cc1840e7947a079fef055"
+    "source_sha256": "b5d666dde889ca3569d11e4112e7694dfb4934763b96c3472af252a9028e4d09"
   },
   {
     "path": "tests/conftest.py",
@@ -461,11 +457,11 @@
   },
   {
     "path": "tests/test_cross_section.py",
-    "source_sha256": "54bdf98db7f83c08bd2f7c5cc3d3724652fed29d04bc4dce97f00d63a2050e7b"
+    "source_sha256": "9ca6f7f31f14083b1dbeb5928960b3eb659d249587bc03369af8e08411c803f0"
   },
   {
     "path": "tests/test_data_io.py",
-    "source_sha256": "0ef5d672a7d250b58a0352e868af2c9a0c7b50df2e559abecaac6836c41b8563"
+    "source_sha256": "f519599d7938fd8ad56c7b2a6d3d5aaeb33a62d78371252a906c6312f0d1cf2c"
   },
   {
     "path": "tests/test_detector_eccentricity_tables.py",
@@ -485,11 +481,11 @@
   },
   {
     "path": "tests/test_fast_rates_cloud.py",
-    "source_sha256": "3a0d174470ed36b618ff98a9fef263abe67ed2fae9ea5975b8d487c2ec330810"
+    "source_sha256": "e77664eae8b19db6d138b783e10b6bbe7f5f5598f264243559520e6ef86b6a7e"
   },
   {
     "path": "tests/test_fast_rates_enhancement.py",
-    "source_sha256": "7232bda9b6fdb0972a823186e523b09ba3083f1f92be328307ecf8e9f129fb47"
+    "source_sha256": "59aace9c56b6f1b7d26e661845b8de75d65c8be92bf212a9e73337b15822a03e"
   },
   {
     "path": "tests/test_fast_rates_optional_inputs.py",
@@ -497,7 +493,7 @@
   },
   {
     "path": "tests/test_fast_rates_qc_reader.py",
-    "source_sha256": "14688af6999961eae6b23a81d1ccc2377a7c363c93fd4c0348e39c6cf4199625"
+    "source_sha256": "1f4e5763e8461984387e88fc4360a72d3f7bb031f6392f6637f3fe87a7736db0"
   },
   {
     "path": "tests/test_fast_rates_spin.py",
@@ -529,7 +525,7 @@
   },
   {
     "path": "tests/test_joint_detection_rates.py",
-    "source_sha256": "543f61f1cacae67536e42d12cb4ad003f9efe53f7ff4f8282bb8797ec8d259dc"
+    "source_sha256": "017af90bb6323790504df488a2a25b7829f44c281dc139a431b5cadd10a76e51"
   },
   {
     "path": "tests/test_legacy_preflight.py",
@@ -553,7 +549,7 @@
   },
   {
     "path": "tests/test_plot_rates.py",
-    "source_sha256": "ec37399fa16fcd5bb2becac249a96e0120ccadd8e7fc66e3baea9dd3bae26062"
+    "source_sha256": "accea1ed092ac3c06bf4d3074ed525f0866ded395e8980612c1b65b720ec7672"
   },
   {
     "path": "tests/test_plot_rates_posterior.py",

@@ -5,8 +5,6 @@ This module exposes the physics layer from :mod:`cloud_capture.core`.
 
 from __future__ import annotations
 
-from typing import Tuple
-
 import numpy as np
 
 if __package__ and "." in __package__:

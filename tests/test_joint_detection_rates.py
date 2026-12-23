@@ -4,7 +4,6 @@ import pytest
 
 pytestmark = [pytest.mark.requires_data, pytest.mark.usefixtures("python_rate_kernels")]
 import json
-from pathlib import Path
 
 import numpy as np
 from numba import get_num_threads, set_num_threads
@@ -144,6 +143,21 @@ def test_schema_positions_and_joint_pack_validation(tmp_path):
         pack_detection_summary(tmp_path, tmp_path / 'bad.npz', require_joint_fields=True)
     args = build_parser().parse_args(['pack', str(tmp_path), '--require-joint-fields'])
     assert args.require_joint_fields
+
+
+def test_packing_accepts_older_kernel_metadata_but_rejects_historical_capture(tmp_path):
+    for name in ("current", "archived"):
+        write_rate_archive(tmp_path / name, rates.DetectionRateResult._fields,
+                           schema=rates.DETECTION_RUN_SCHEMA_VERSION)
+    path = tmp_path / "archived" / "metadata.json"
+    metadata = json.loads(path.read_text())
+    metadata.setdefault("parameters", {})["legacy_cloud_wbar"] = False
+    path.write_text(json.dumps(metadata))
+    pack_detection_summary(tmp_path, tmp_path / "combined.npz", expected_count=2)
+    metadata["parameters"]["legacy_cloud_wbar"] = True
+    path.write_text(json.dumps(metadata))
+    with pytest.raises(ValueError, match="Historical S-table"):
+        pack_detection_summary(tmp_path, tmp_path / "invalid.npz", expected_count=2)
 
 
 def test_cannot_pack_mixed_dual_detector_fallback_versions(tmp_path):

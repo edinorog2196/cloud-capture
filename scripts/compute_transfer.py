@@ -494,15 +494,13 @@ def _combined_values(result: Sequence[float], label: str) -> tuple[float, float,
     return max(0.0, probability), energy, angular_momentum
 
 
-def _combined_termination_flags(
+def _combined_energy_boundary(
     *,
     yp: float,
-    total_probability: float,
     total_energy: float,
-    probability_threshold: float,
     gw_energy: float | None,
-) -> tuple[bool, bool]:
-    r"""Return diagnostic probability and signed-energy stopping decisions.
+) -> bool:
+    r"""Check the combined orbital energy loss against GW emission.
 
     For a descending pericenter grid, stop a track at the
     first sample with y_p<1 and |\delta E_{\rm b}+\delta E_{\rm u}|
@@ -516,14 +514,11 @@ def _combined_termination_flags(
     negative numbers.  The saved probability can later be used as an optional
     validity cut by the rate calculation.
     """
-    del total_probability, probability_threshold
-    probability_exceeded = False
-    energy_exceeded = bool(
+    return bool(
         yp < COMBINED_GW_ENERGY_MAX_YP
         and gw_energy is not None
         and abs(total_energy) < abs(gw_energy)
     )
-    return probability_exceeded, energy_exceeded
 
 
 def _retrofit_combined_termination(
@@ -537,7 +532,7 @@ def _retrofit_combined_termination(
     cutoff_yp: np.ndarray,
     angle_evaluated_mask: np.ndarray,
     gw_loss: GwLoss,
-) -> tuple[int, int, int]:
+) -> int:
     r"""Apply the current energy-only stopping rule to an older checkpoint.
 
     For a descending pericenter grid, stop a track at the
@@ -546,14 +541,10 @@ def _retrofit_combined_termination(
     come from Eq. (S36) of arXiv:2609.12052v1. This data-window rule
     is separate from the perturbative probability criterion in Eq. (S23).
 
-    Returns the numbers of evaluated angular tracks whose first boundary is
-    due to probability, energy, or both.  The probability counts are retained
-    in the return contract for log compatibility and are always zero. Samples
-    below the energy boundary are cleared back to masked NaNs.
+    Return the number of evaluated tracks that reach the energy boundary.
+    Samples below that boundary are cleared back to masked NaNs.
     """
-    probability_boundaries = 0
     energy_boundaries = 0
-    both_boundaries = 0
     gw_by_index: dict[int, float] = {}
     for index in range(completed_points):
         yp = float(yps[index])
@@ -570,36 +561,25 @@ def _retrofit_combined_termination(
             cutoff_yp[inclination_index, pericenter_index] = np.nan
             valid_mask[inclination_index, pericenter_index, :] = False
             boundary_index = None
-            boundary_flags = (False, False)
             for index in range(completed_points):
                 if not computed_mask[inclination_index, pericenter_index, index]:
                     continue
-                total_probability = (
-                    arrays["probability_b2b"][inclination_index, pericenter_index, index]
-                    + arrays["probability_b2f"][inclination_index, pericenter_index, index]
-                )
                 total_energy = (
                     arrays["energy_b2b"][inclination_index, pericenter_index, index]
                     + arrays["energy_b2f"][inclination_index, pericenter_index, index]
                 )
-                boundary_flags = _combined_termination_flags(
+                if _combined_energy_boundary(
                     yp=float(yps[index]),
-                    total_probability=float(total_probability),
                     total_energy=float(total_energy),
-                    probability_threshold=config.probability_threshold,
                     gw_energy=gw_by_index.get(index),
-                )
-                if any(boundary_flags):
+                ):
                     boundary_index = index
                     break
                 valid_mask[inclination_index, pericenter_index, index] = True
 
             if boundary_index is None:
                 continue
-            probability_bad, energy_bad = boundary_flags
-            probability_boundaries += int(probability_bad)
-            energy_boundaries += int(energy_bad)
-            both_boundaries += int(probability_bad and energy_bad)
+            energy_boundaries += 1
             cutoff_yp[inclination_index, pericenter_index] = yps[boundary_index]
             for array in arrays.values():
                 array[
@@ -629,7 +609,7 @@ def _retrofit_combined_termination(
             ]
             cutoff_yp[inclination_index, :] = cutoff_yp[inclination_index, 0]
 
-    return probability_boundaries, energy_boundaries, both_boundaries
+    return energy_boundaries
 
 
 def _infer_combined_completed_points(
@@ -913,26 +893,18 @@ def compute_combined_transfer(
         )
 
     if checkpoint_loaded:
-        probability_boundaries, energy_boundaries, both_boundaries = (
-            _retrofit_combined_termination(
-                config=config,
-                yps=yps,
-                completed_points=start,
-                arrays=arrays,
-                computed_mask=computed_mask,
-                valid_mask=valid_mask,
-                cutoff_yp=cutoff_yp,
-                angle_evaluated_mask=angle_evaluated_mask,
-                gw_loss=selected_gw_loss,
-            )
+        energy_boundaries = _retrofit_combined_termination(
+            config=config,
+            yps=yps,
+            completed_points=start,
+            arrays=arrays,
+            computed_mask=computed_mask,
+            valid_mask=valid_mask,
+            cutoff_yp=cutoff_yp,
+            angle_evaluated_mask=angle_evaluated_mask,
+            gw_loss=selected_gw_loss,
         )
-        print(
-            "Retrofitted checkpoint stopping rules: "
-            f"probability_boundaries={probability_boundaries} "
-            f"energy_boundaries={energy_boundaries} "
-            f"both_boundaries={both_boundaries}",
-            flush=True,
-        )
+        print(f"Retrofitted checkpoint energy_boundaries={energy_boundaries}", flush=True)
         if start == config.n_yps or not np.any(
             angle_evaluated_mask & ~np.isfinite(cutoff_yp)
         ):
@@ -962,9 +934,6 @@ def compute_combined_transfer(
         continuum_values = continuum(yp) if continuum is not None else None
         evaluated_now = 0
         terminated_now = 0
-        probability_terminated_now = 0
-        energy_terminated_now = 0
-        both_terminated_now = 0
         maximum_probability = 0.0
         minimum_total_energy = np.inf
         minimum_energy_to_gw_ratio = np.inf
@@ -1035,15 +1004,10 @@ def compute_combined_transfer(
                 total_probability = b2b[0] + b2f[0]
                 total_energy = b2b[1] + b2f[1]
                 computed_mask[inclination_index, pericenter_index, index] = True
-                probability_bad, energy_bad = _combined_termination_flags(
-                    yp=yp,
-                    total_probability=total_probability,
-                    total_energy=total_energy,
-                    probability_threshold=config.probability_threshold,
-                    gw_energy=gw_energy,
+                energy_bad = _combined_energy_boundary(
+                    yp=yp, total_energy=total_energy, gw_energy=gw_energy,
                 )
-                valid = not energy_bad
-                valid_mask[inclination_index, pericenter_index, index] = valid
+                valid_mask[inclination_index, pericenter_index, index] = not energy_bad
                 maximum_probability = max(maximum_probability, total_probability)
                 minimum_total_energy = min(minimum_total_energy, total_energy)
                 if gw_energy is not None and gw_energy != 0.0:
@@ -1055,9 +1019,6 @@ def compute_combined_transfer(
                 if energy_bad:
                     cutoff_yp[inclination_index, pericenter_index] = yp
                     terminated_now += 1
-                    probability_terminated_now += int(probability_bad)
-                    energy_terminated_now += int(energy_bad)
-                    both_terminated_now += int(probability_bad and energy_bad)
 
             if not np.all(angle_evaluated_mask[inclination_index]):
                 for name in arrays:
@@ -1078,9 +1039,6 @@ def compute_combined_transfer(
             f"[{index + 1}/{config.n_yps}] yp={yp:.6g} "
             f"yp_seconds={elapsed:.3f} evaluated_angles={evaluated_now} "
             f"terminated_now={terminated_now} "
-            f"probability_terminated_now={probability_terminated_now} "
-            f"energy_terminated_now={energy_terminated_now} "
-            f"both_terminated_now={both_terminated_now} "
             f"max_total_probability={maximum_probability:.6g} "
             f"min_total_energy={minimum_total_energy:.6g} "
             f"dE_GW={gw_energy if gw_energy is not None else 'not_applied'} "

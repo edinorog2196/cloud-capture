@@ -14,41 +14,6 @@ if __package__:
 else:
     from plot_fonts import use_roman_fonts
 
-# Define a wrapper class for the loaded function
-class HashableFunctionWrapper:
-    def __init__(self, func):
-        """Wrap a callable with a stable hash based on its bytecode.
-
-        Args:
-            func (Callable): Function to wrap.
-
-        Returns:
-            None: Initializes the wrapper.
-        """
-        self.func = func
-
-    def __call__(self, *args, **kwargs):
-        """Forward arguments to the wrapped callable.
-
-        Args:
-            *args (Any): Positional arguments for the wrapped function.
-            **kwargs (Any): Keyword arguments for the wrapped function.
-
-        Returns:
-            Any: Value returned by the wrapped function.
-        """
-        return self.func(*args, **kwargs)
-
-    def __hash__(self):
-        """Hash the wrapped function using its compiled bytecode.
-
-        Returns:
-            int: Hash of the wrapped function's bytecode.
-        """
-        # Create a unique hash based on the function's code
-        return hash(self.func.__code__.co_code)
-                    
-
 use_roman_fonts()
 plt.rcParams.update({
     "text.usetex"        : True,
@@ -110,22 +75,8 @@ def PowerTen(num,pos=None):
         return rf"${sign}10^{{{exponent:d}}}$"
     else:
         return r"${0:.1f}\times10^{{{1:d}}}$".format(coeff,exponent)
-    
-path_data = "./data/"
-path_out = "./results/"
 
 
-def FracClip(x):
-    """Return a numerically clipped reciprocal.
-
-    Args:
-        x (float | np.ndarray): Input value(s).
-
-    Returns:
-        float | np.ndarray: Reciprocal after clipping the denominator.
-    """
-    return 1/np.clip(x, 1e-20, None)
-  
 def LogTicks(beg,end,mod=2,even=0):
     """Build logarithmic major ticks with selectively displayed labels.
 

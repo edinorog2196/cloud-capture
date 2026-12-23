@@ -31,6 +31,37 @@ def test_intrinsic_histogram_preserves_rate_units_and_batch_weights(tmp_path):
     assert (tmp_path/'intrinsic.pdf').is_file()
     plt.close(fig)
 
+
+def test_prescription_panels_use_shared_bins_and_show_totals(tmp_path):
+    from types import SimpleNamespace
+    from sample_plots import plot_population_prescriptions
+
+    def catalogs(*, cloud, p0):
+        assert cloud
+        estimate = SimpleNamespace(n_samples=4, n_batches=2,
+            mean=SimpleNamespace(rate_merger=2e-9),
+            stderr=SimpleNamespace(rate_merger=1e-9))
+        return estimate, dict(
+            valid=np.ones(4, dtype=bool), batch_id=np.array([0, 0, 1, 1]),
+            merger_weight=1e-9*np.array([1., 1., 3., 3.]),
+            Mtot=np.array([22., 40., 52., 150.]), q=np.array([.1, .2, .4, p0]),
+            r_pc=p0*np.geomspace(.01, 1., 4), MSMBH=np.geomspace(1e5, 1e7, 4),
+        )
+
+    catalogs.parameters = dict(MBH_MIN=5., MBH_MAX=100., MSMBH_MIN=1e5, MSMBH_MAX=1e7)
+    fig, axes = plot_population_prescriptions(
+        catalogs, {"first": dict(p0=.5), "second": dict(p0=.9)},
+        tmp_path / "prescriptions.pdf", cloud=True, layout="segregation", title="Rate check",
+    )
+    for ax in axes.flat:
+        first, second = (artist.get_data() for artist in ax.patches)
+        np.testing.assert_array_equal(first.edges, second.edges)
+        assert len(ax.collections) == 2
+    assert [label.get_text() for label in fig.legends[0].texts] == ["first", "second"]
+    assert sum("Gpc" in item.get_text() for item in fig.texts) == 2
+    plt.close(fig)
+
+
 from plot_rates import (
     _distribution_values,
     _poisson_rate_limits,

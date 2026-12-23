@@ -192,6 +192,9 @@ def _rate_selection(metadata: dict[str, Any], path: Path) -> dict[str, Any]:
 def _fixed_scan_metadata(metadata: dict[str, Any], selection: dict[str, Any]) -> dict[str, Any]:
     parameters = {key: value for key, value in metadata.get("parameters", {}).items()
                   if key not in SCAN_COORDINATE_NAMES}
+    # Released kernel runs explicitly stored the retired S-table switch as false.
+    if parameters.pop("legacy_cloud_wbar", False) is not False:
+        raise ValueError("Historical S-table runs cannot be combined with enhancement kernels")
     detectors = dict(metadata.get("detector_configuration", {}))
     for key in (*INPUT_PROVENANCE_FIELDS, *LEGACY_PROVENANCE_NAMES.values(), *selection):
         detectors.pop(key, None)

@@ -3,7 +3,6 @@ import json
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
 
 import numpy as np
 
@@ -11,8 +10,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from data_io import (
     CONTINUUM_VERSION,
-    RESPONSE_COORDINATE_FORMULA,
-    RESPONSE_COORDINATE_NAME,
     encounter_bundle_component,
     encounter_bundle_path,
     encounter_table_complete,
@@ -20,14 +17,10 @@ from data_io import (
     load_encounter_bundle,
     load_encounter_component,
     load_encounter_table,
-    load_s_table,
     response_library_fingerprint,
     save_encounter_bundle,
     save_encounter_table,
-    save_s_table,
-    s_table_path,
 )
-from generate_S import build_capture_response, capture_response_xi, generate_s_table
 from encounter_analysis import _resolve_yp_window, read_and_interpolate_cloud
 
 
@@ -416,38 +409,6 @@ class DataIOTests(unittest.TestCase):
                 encounter_table_complete(path, 3, np.linspace(0.0, np.pi, 7))
             )
 
-    def test_capture_response_matches_historical_scaling(self):
-        """Check that capture response matches historical scaling behaves as expected.
-
-        Returns:
-            None: This assertion helper returns no value.
-        """
-        velocity = np.array([1e-4, 2e-4])
-        sigma_gw = np.array([2.0, 4.0])
-        sigma_capture = np.array([[4.0, 12.0], [2.0, 8.0]])
-        q = 0.1
-        qc_ref = 0.01
-        alpha_ref = 0.1
-        xi, response = build_capture_response(
-            velocity,
-            sigma_capture,
-            sigma_gw,
-            q=q,
-            qc_ref=qc_ref,
-            alpha_ref=alpha_ref,
-        )
-
-        scale = qc_ref ** (2 / 7) / alpha_ref ** (10 / 7) / (1 + q) ** (1 / 7)
-        expected_xi = velocity**2 / (2 * q * qc_ref * alpha_ref**2 * (1 + q))
-        np.testing.assert_allclose(
-            capture_response_xi(velocity, q=q, qc=qc_ref, alpha=alpha_ref),
-            expected_xi,
-        )
-        np.testing.assert_allclose(xi, expected_xi)
-        np.testing.assert_allclose(
-            response, (sigma_capture / sigma_gw[np.newaxis, :]) / scale
-        )
-
     def test_interpolator_reads_every_inclination_from_metadata(self):
         """Check that interpolator reads every inclination from metadata behaves as expected.
 
@@ -478,98 +439,6 @@ class DataIOTests(unittest.TestCase):
         self.assertEqual(_resolve_yp_window(None, (2, 1, 1)), (1e-2, 30.0))
         self.assertEqual(_resolve_yp_window(None, (3, 2, 2)), (1e-2, 50.0))
         self.assertEqual(_resolve_yp_window((0.1, 10.0), (2, 1, 1)), (0.1, 10.0))
-
-    def test_s_table_round_trip(self):
-        """Check that s table round trip behaves as expected.
-
-        Returns:
-            None: This assertion helper returns no value.
-        """
-        inclinations = np.array([0.0, np.pi / 3, np.pi / 2, 2 * np.pi / 3, np.pi])
-        velocity = np.logspace(-8, -2, 6)
-        chi = np.logspace(-6, 2, 6)
-        response = np.ones((inclinations.size, velocity.size))
-
-        with tempfile.TemporaryDirectory() as directory:
-            path = s_table_path(directory, (2, 1, 1), 0.1)
-            save_s_table(
-                path,
-                state=(2, 1, 1),
-                q=0.1,
-                alpha_ref=0.1,
-                qc_ref=0.01,
-                inclinations=inclinations,
-                velocity=velocity,
-                chi=chi,
-                response=response,
-                sigma_capture=response,
-                sigma_gw=np.ones(velocity.size),
-            )
-            table = load_s_table(path)
-
-        self.assertEqual(table.state, (2, 1, 1))
-        np.testing.assert_array_equal(table.inclinations, inclinations)
-        np.testing.assert_array_equal(table.response, response)
-
-    def test_generate_s_table_uses_encounter_inclination_metadata(self):
-        """Check that generate s table uses encounter inclination metadata behaves as expected.
-
-        Returns:
-            None: This assertion helper returns no value.
-        """
-        inclinations = np.linspace(0.0, np.pi, 7)
-        with tempfile.TemporaryDirectory() as directory:
-            self.save_encounter_pair(directory, inclinations)
-            with (
-                patch(
-                    "generate_S.find_sigma_capture_over_rg2",
-                    return_value=[2.0] * len(inclinations),
-                ),
-                patch("generate_S.sigma_GW_over_rg2", return_value=1.0),
-            ):
-                output = generate_s_table(
-                    (2, 1, 1),
-                    0.5,
-                    results_dir=directory,
-                    num_velocity=4,
-                )
-            table = load_s_table(output)
-
-        self.assertEqual(output.name, "S_211_q_0.5.npz")
-        np.testing.assert_array_equal(table.inclinations, inclinations)
-        self.assertEqual(table.response.shape, (7, 4))
-        self.assertEqual(table.metadata["response_coordinate"], RESPONSE_COORDINATE_NAME)
-        self.assertEqual(table.metadata["xi_formula"], RESPONSE_COORDINATE_FORMULA)
-
-    def test_generate_s_table_rejects_incompatible_existing_output(self):
-        """Check that generate s table rejects incompatible existing output behaves as expected.
-
-        Returns:
-            None: This assertion helper returns no value.
-        """
-        inclinations = np.linspace(0.0, np.pi, 5)
-        velocity = np.logspace(-8, -2, 6)
-        response = np.ones((inclinations.size, velocity.size))
-        with tempfile.TemporaryDirectory() as directory:
-            self.save_encounter_pair(directory, inclinations)
-            output = s_table_path(directory, (2, 1, 1), 0.5)
-            save_s_table(
-                output,
-                state=(2, 1, 1),
-                q=0.5,
-                alpha_ref=0.2,
-                qc_ref=0.01,
-                inclinations=inclinations,
-                velocity=velocity,
-                chi=np.logspace(-6, 2, velocity.size),
-                response=response,
-                sigma_capture=response,
-                sigma_gw=np.ones(velocity.size),
-            )
-            with self.assertRaisesRegex(ValueError, "use --overwrite"):
-                generate_s_table((2, 1, 1), 0.5, results_dir=directory)
-
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -33,10 +33,7 @@ ENCOUNTER_BUNDLE_SCHEMA_VERSION = 1
 ENHANCEMENT_TABLE_SCHEMA_VERSION = 3
 ENCOUNTER_TABLE_TYPE = "encounter_table"
 ENCOUNTER_BUNDLE_TYPE = "encounter_bundle"
-S_TABLE_TYPE = "capture_response_table"
 ENHANCEMENT_TABLE_TYPE = "capture_enhancement_table"
-RESPONSE_COORDINATE_NAME = "xi"
-RESPONSE_COORDINATE_FORMULA = "v^2/(2*q*qc_ref*alpha_ref^2*(1+q))"
 
 
 def state_label(state: Sequence[int]) -> str:
@@ -116,26 +113,6 @@ def encounter_bundle_path(
     return Path(results_dir) / (
         f"{state_label(state)}_encounter_bundle_"
         f"alpha_{format_parameter(alpha)}_q_{format_parameter(q)}.npz"
-    )
-
-
-def s_table_path(
-    results_dir: str | Path,
-    state: Sequence[int],
-    q: float,
-) -> Path:
-    """Build the capture-response path for a cloud state and mass ratio.
-
-    Args:
-        results_dir (str | Path): Directory containing generated tables.
-        state (Sequence[int]): Initial cloud state ``(n, l, m)``.
-        q (float): Binary mass ratio ``M2/M1``.
-
-    Returns:
-        Path: Path of the state-specific response archive.
-    """
-    return Path(results_dir) / (
-        f"S_{state_label(state)}_q_{format_parameter(q)}.npz"
     )
 
 
@@ -241,31 +218,6 @@ class EncounterBundle:
             self.computed_mask,
             self.cutoff_yp,
         )
-
-
-@dataclass(frozen=True)
-class CaptureResponseTable:
-    """Dimensionless capture response and its two reference cross sections.
-
-    The response coordinate is xi = w^2/[2 q q_c alpha^2(1+q)]. The
-    tabulated S(xi) equals (sigma_cap/sigma_GW) alpha^(10/7)
-    (1+q)^(1/7)/q_c^(2/7). These are the project's scaled variables for
-    the focusing cross section of Khalaf et al. (arXiv:2609.12052v1),
-    Eq. (4), and generalize Tomaselli et al. (arXiv:2305.15460v4),
-    Eq. (3.13), with the finite-q normalization shown above."""
-    state: tuple[int, int, int]
-    q: float
-    alpha_ref: float
-    qc_ref: float
-    inclinations: np.ndarray
-    velocity: np.ndarray
-    # Historical archive key.  Physically this grid is the response coordinate
-    # xi = v^2 / (2 q qc alpha^2 (1 + q)).
-    chi: np.ndarray
-    response: np.ndarray
-    sigma_capture: np.ndarray
-    sigma_gw: np.ndarray
-    metadata: dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -1115,185 +1067,6 @@ def load_encounter_component(
             observable=observable,
         )
     )
-
-
-def save_s_table(
-    path: str | Path,
-    *,
-    state: Sequence[int],
-    q: float,
-    alpha_ref: float,
-    qc_ref: float,
-    inclinations: Any,
-    velocity: Any,
-    chi: Any,
-    response: Any,
-    sigma_capture: Any,
-    sigma_gw: Any,
-    metadata: Mapping[str, Any] | None = None,
-) -> Path:
-    """Validate and save a state-specific capture-response table.
-
-    Args:
-        path (str | Path): Output archive path.
-        state (Sequence[int]): Initial cloud state ``(n, l, m)``.
-        q (float): Binary mass ratio ``M2/M1``.
-        alpha_ref (float): Reference gravitational coupling.
-        qc_ref (float): Reference cloud mass fraction.
-        inclinations (Any): Inclination grid in radians.
-        velocity (Any): Relative-velocity grid.
-        chi (Any): Dimensionless response-coordinate grid.  The saved key is
-            historical; physically this is ``xi``.
-        response (Any): Scaled response for every inclination.
-        sigma_capture (Any): Capture cross sections for every inclination.
-        sigma_gw (Any): GW-only cross section on the velocity grid.
-        metadata (Mapping[str, Any] | None): Optional provenance metadata.
-
-    Returns:
-        Path: Path of the saved archive.
-    """
-    state_tuple = _validate_state(state)
-    inclinations_array = _validate_inclinations(inclinations)
-    velocity_array = _validate_grid("velocity", velocity, positive=True)
-    chi_array = _validate_grid("chi", chi, positive=True)
-    if velocity_array.shape != chi_array.shape:
-        raise ValueError("velocity and chi must have the same shape")
-    if np.any(np.diff(velocity_array) <= 0.0) or np.any(np.diff(chi_array) <= 0.0):
-        raise ValueError("velocity and chi must be strictly increasing")
-    response_array = np.asarray(response, dtype=float)
-    sigma_capture_array = np.asarray(sigma_capture, dtype=float)
-    sigma_gw_array = np.asarray(sigma_gw, dtype=float)
-    expected_shape = (inclinations_array.size, velocity_array.size)
-    if response_array.shape != expected_shape:
-        raise ValueError(
-            f"response has shape {response_array.shape}; expected {expected_shape}"
-        )
-    if sigma_capture_array.shape != expected_shape:
-        raise ValueError(
-            "sigma_capture has shape "
-            f"{sigma_capture_array.shape}; expected {expected_shape}"
-        )
-    if sigma_gw_array.shape != velocity_array.shape:
-        raise ValueError("sigma_gw must have the same shape as velocity")
-    for name, array in (
-        ("response", response_array),
-        ("sigma_capture", sigma_capture_array),
-        ("sigma_gw", sigma_gw_array),
-    ):
-        if not np.all(np.isfinite(array)):
-            raise ValueError(f"{name} contains non-finite entries")
-    if np.any(response_array < 0.0) or np.any(sigma_capture_array < 0.0):
-        raise ValueError("response and sigma_capture must be non-negative")
-    if np.any(sigma_gw_array <= 0.0):
-        raise ValueError("sigma_gw must be strictly positive")
-
-    output_path = Path(path)
-    _atomic_savez(
-        output_path,
-        compressed=True,
-        schema_version=np.asarray(TABLE_SCHEMA_VERSION, dtype=np.int64),
-        table_type=np.asarray(S_TABLE_TYPE),
-        state=np.asarray(state_tuple, dtype=np.int64),
-        q=np.asarray(q, dtype=float),
-        alpha_ref=np.asarray(alpha_ref, dtype=float),
-        qc_ref=np.asarray(qc_ref, dtype=float),
-        inclinations=inclinations_array,
-        velocity=velocity_array,
-        chi=chi_array,
-        response=response_array,
-        sigma_capture=sigma_capture_array,
-        sigma_gw=sigma_gw_array,
-        metadata_json=_metadata_json(metadata),
-    )
-    return output_path
-
-
-def load_s_table(path: str | Path) -> CaptureResponseTable:
-    """Load and validate a versioned capture-response table from disk.
-
-    Args:
-        path (str | Path): Response archive path.
-
-    Returns:
-        CaptureResponseTable: Validated response grids and metadata.
-    """
-    input_path = Path(path)
-    if not input_path.is_file():
-        raise FileNotFoundError(f"capture-response table not found: {input_path}")
-    with np.load(input_path, allow_pickle=False) as data:
-        header = _load_header(
-            data,
-            input_path,
-            S_TABLE_TYPE,
-            {
-                "q", "alpha_ref", "qc_ref", "inclinations", "velocity", "chi",
-                "response", "sigma_capture", "sigma_gw",
-            },
-        )
-        inclinations = _validate_inclinations(data["inclinations"])
-        velocity = _validate_grid("velocity", data["velocity"], positive=True)
-        chi = _validate_grid("chi", data["chi"], positive=True)
-        response = np.asarray(data["response"], dtype=float)
-        sigma_capture = np.asarray(data["sigma_capture"], dtype=float)
-        sigma_gw = np.asarray(data["sigma_gw"], dtype=float)
-        expected_shape = (inclinations.size, velocity.size)
-        if response.shape != expected_shape or sigma_capture.shape != expected_shape:
-            raise ValueError(f"invalid response shape in {input_path}")
-        if sigma_gw.shape != velocity.shape or chi.shape != velocity.shape:
-            raise ValueError(f"invalid one-dimensional grid shape in {input_path}")
-        if np.any(np.diff(velocity) <= 0.0) or np.any(np.diff(chi) <= 0.0):
-            raise ValueError(f"velocity and chi in {input_path} must be increasing")
-        for name, array in (
-            ("response", response),
-            ("sigma_capture", sigma_capture),
-            ("sigma_gw", sigma_gw),
-        ):
-            if not np.all(np.isfinite(array)):
-                raise ValueError(f"{name} in {input_path} contains non-finite entries")
-        if np.any(response < 0.0) or np.any(sigma_capture < 0.0):
-            raise ValueError(f"negative response or sigma_capture in {input_path}")
-        if np.any(sigma_gw <= 0.0):
-            raise ValueError(f"non-positive sigma_gw in {input_path}")
-        return CaptureResponseTable(
-            state=header["state"],
-            q=float(_read_scalar(data, "q")),
-            alpha_ref=float(_read_scalar(data, "alpha_ref")),
-            qc_ref=float(_read_scalar(data, "qc_ref")),
-            inclinations=inclinations,
-            velocity=velocity,
-            chi=chi,
-            response=response,
-            sigma_capture=sigma_capture,
-            sigma_gw=sigma_gw,
-            metadata=header["metadata"],
-        )
-
-
-def discover_s_tables(
-    results_dir: str | Path,
-    state: Sequence[int],
-) -> list[Path]:
-    """Discover valid response tables for a state and sort them by mass ratio.
-
-    Args:
-        results_dir (str | Path): Directory containing response archives.
-        state (Sequence[int]): Cloud state ``(n, l, m)`` to discover.
-
-    Returns:
-        list[Path]: Valid response-table paths ordered by increasing ``q``.
-    """
-    directory = Path(results_dir)
-    if not directory.is_dir():
-        raise FileNotFoundError(f"cloud-data directory not found: {directory}")
-    paths = list(directory.glob(f"S_{state_label(state)}_q_*.npz"))
-    if not paths:
-        raise FileNotFoundError(
-            f"no S tables for state {state_label(state)} found in {directory}; "
-            "run generate_S.py after computing the encounter tables"
-        )
-    tables_and_paths = [(load_s_table(path), path) for path in paths]
-    tables_and_paths.sort(key=lambda item: item[0].q)
-    return [path for _, path in tables_and_paths]
 
 
 def save_enhancement_table(

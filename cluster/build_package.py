@@ -24,15 +24,15 @@ RELEASE_FILES = {
         'cloud_grid_pack.py', 'cloud_grid_recovery.py', 'cloud_grid_schedule.py',
         'cloud_legacy_dop.py', 'cloud_legacy_refine.py', 'cloud_qc.py', 'cloud_sampling.py',
         'cloud_table_plots.py', 'compute_transfer.py', 'continuum_grid.py', 'core.py',
-        'cross_section.py', 'data_io.py', 'detection_scan_summary.py', 'detector_tables_scipy.py',
-        'download_population.py', 'encounter_analysis.py', 'fast_rates.py', 'generate_S.py',
+        'data_io.py', 'detection_scan_summary.py', 'detector_tables_scipy.py',
+        'download_population.py', 'encounter_analysis.py', 'fast_rates.py',
         'generate_enhancement.py', 'gn_model.py', 'gn_population.py', 'lvk_rates.py',
         'plot_fonts.py', 'plot_rates.py', 'qc_auger.py', 'rasskazov_reference.py', 'rate_inputs.py',
         'rate_numerics.py', 'rate_population.py', 'rate_results.py', 'run_detection_rate_task.py',
         'sample_plots.py', 'style.py',
     ),
     'scripts/encounter_api': (
-        '__init__.py', 'angular.py', 'api.py', 'b2b.py', 'b2f.py', 'b2f_saddle.py', 'config.py',
+        '__init__.py', 'angular.py', 'api.py', 'b2b.py', 'b2f.py', 'config.py',
         'physics.py', 'settings.py',
     ),
     'cluster': (
@@ -40,7 +40,7 @@ RELEASE_FILES = {
         'launch_capture_transfers.slurm', 'launch_cloud_grid.slurm',
         'launch_detection_rates.slurm', 'launch_suite.sh', 'local.env.example',
         'pack_detection_scan_summary.slurm', 'rate_inputs.sh', 'slurm_mail.sh',
-        'submission_lock.sh', 'submit_capture_transfers.sh', 'submit_detection_rate_scan.sh',
+        'submission_lock.sh', 'worker_runtime.sh', 'submit_capture_transfers.sh', 'submit_detection_rate_scan.sh',
     ),
     'docs': (
         'data.md', 'model.md', 'cloud_evolution_limitations.md', 'notebooks.md',

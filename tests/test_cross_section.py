@@ -3,8 +3,7 @@ import numpy as np
 import cross_section
 import encounter_analysis
 from core import dE_GW
-from data_io import encounter_table_path, load_s_table, save_encounter_table
-from generate_S import generate_s_table
+from data_io import encounter_table_path, save_encounter_table
 
 
 def test_capture_roots_resolve_selected_angular_track(monkeypatch):
@@ -65,7 +64,7 @@ def test_capture_area_recovers_gw_boundary_beyond_reference_mesh(monkeypatch):
     )
 
 
-def test_generate_s_table_keeps_one_area_row_per_angular_inclination(tmp_path):
+def test_capture_area_averages_pericenters_at_each_inclination(tmp_path):
     state, q, alpha, qc = (2, 1, 1), 0.1, 0.1, 0.01
     inclinations = [np.pi / 3, np.pi / 2]
     yp = np.array([0.01, 0.1, 0.4, 0.8, 1.5, 2.5, 4.0, 10.0, 30.0])
@@ -80,20 +79,17 @@ def test_generate_s_table_keeps_one_area_row_per_angular_inclination(tmp_path):
                 alpha=alpha, q=q, qc=qc, inclinations=inclinations, yp=yp,
                 pericenters=pericenters, values=matrix,
             )
-        path = generate_s_table(
-            state, q, results_dir=directory, velocity_min=1e-4,
-            velocity_max=2e-3, num_velocity=3,
-        )
-        return load_s_table(path)
+        return np.column_stack([
+            cross_section.find_sigma_capture_over_rg2(
+                q, alpha, speed, results_dir_name=directory, cloud_state=state,
+            )
+            for speed in np.geomspace(1e-4, 2e-3, 3)
+        ])
 
     angular = write_pair(tmp_path / "angular", b2f_energy, [0.0, np.pi])
     individual = [
         write_pair(tmp_path / f"single_{angle}", b2f_energy[:, angle])
         for angle in range(2)
     ]
-    np.testing.assert_array_equal(angular.inclinations, inclinations)
-    np.testing.assert_allclose(
-        angular.sigma_capture, (individual[0].sigma_capture + individual[1].sigma_capture) / 2,
-    )
-    assert angular.metadata["capture_area_method"] == "focusing_interval_sum"
-    assert angular.metadata["pericenter_averaging"] == "equal_weight_stored_angles"
+    assert angular.shape == (len(inclinations), 3)
+    np.testing.assert_allclose(angular, (individual[0] + individual[1]) / 2)

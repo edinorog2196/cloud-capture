@@ -248,6 +248,23 @@ class EnhancementRateTests(unittest.TestCase):
         np.testing.assert_array_equal(table.K, 0.0)
         self.assertTrue(table.metadata["high_probability_mask_baked_in"])
 
+    def test_cache_requires_the_requested_grid_mask_and_reference_array(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.save_encounter_pair(directory, q=0.5, total_probability_kernel=1.)
+            settings = dict(results_dir=directory, num_yp=27, probability_threshold=.1,
+                            mask_high_probability=True)
+            path = generate_enhancement_table((2, 1, 1), .5, **settings)
+            self.assertEqual(path, generate_enhancement_table((2, 1, 1), .5, **settings))
+            for change in (dict(num_yp=45), dict(probability_threshold=.03),
+                           dict(save_reference_enhancement=False)):
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "overwrite"):
+                    generate_enhancement_table((2, 1, 1), .5, **(settings | change))
+            generate_enhancement_table((2, 1, 1), .5, results_dir=directory, overwrite=True,
+                                       num_yp=45, save_reference_enhancement=False)
+            table = load_enhancement_table(path)
+            self.assertEqual(table.yp[2:-2].size, 45)
+            self.assertIsNone(table.wmax_sq_enhancement)
+
     def test_kernel_preserves_energy_sign_and_masks_invalid_small_yp(self):
         q = 0.5
         alpha = 0.05
@@ -386,6 +403,13 @@ class EnhancementRateTests(unittest.TestCase):
         np.testing.assert_allclose(yp_gw, [[0.1, 0.25, 10.0]])
         np.testing.assert_allclose(yp_gw * rp_ratio, yp_cloud[np.newaxis, :])
 
+    def test_nearest_response_keeps_first_tie_and_clamps_to_grid(self):
+        grid = np.array([0.25, 0.50, 1.0])
+        for q, expected in ((0.1, 0), (0.5, 1), (0.75, 1), (0.8, 2), (1.1, 2)):
+            self.assertEqual(fast_rates._nearest_response_index(q, grid), expected)
+        with self.assertRaisesRegex(ValueError, "grid is empty"):
+            fast_rates._nearest_response_index(0.5, np.empty(0))
+
     def test_load_cloud_data_returns_sorted_K_payloads(self):
         with tempfile.TemporaryDirectory() as directory:
             self.save_enhancement(directory, q=1.0)
@@ -498,26 +522,6 @@ class EnhancementRateTests(unittest.TestCase):
                     K=bad_K,
                     trusted_yp_bounds=(0.1, 30.0),
                 )
-
-    def test_retained_legacy_helper_regression(self):
-        """Keep the pre-enhancement S-table solver's established result."""
-        chi = np.logspace(-6, 2, 8)
-        data = np.vstack([chi, np.full(8, 10.0)])
-        result = fast_rates.cloud_wbar_max_phys_legacy(
-            0.1,
-            0.02,
-            0.5,
-            0.1,
-            0.01,
-            chi,
-            data,
-            False,
-            np.array([0.0]),
-            0.1,
-            0,
-        )
-        self.assertEqual(result, 2.0)
-
 
 if __name__ == "__main__":
     unittest.main()

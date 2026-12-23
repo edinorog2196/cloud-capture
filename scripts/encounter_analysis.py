@@ -9,14 +9,14 @@ from scipy.optimize import brentq
 import os
 if __package__:
     from .plot_fonts import use_roman_fonts
-    from .core import dE_GW, dE_b2b, dL_GW
+    from .core import dE_GW, dL_GW
     from .data_io import (
         enhancement_table_path, load_enhancement_table, load_encounter_component,
         validate_encounter_pair,
     )
 else:
     from plot_fonts import use_roman_fonts
-    from core import dE_GW, dE_b2b, dL_GW
+    from core import dE_GW, dL_GW
     from data_io import (
         enhancement_table_path, load_enhancement_table, load_encounter_component,
         validate_encounter_pair,
