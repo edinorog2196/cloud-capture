@@ -94,6 +94,9 @@ Each combination of production inputs and fiducial cut has its own output direct
 - For local calculations, enable the relevant intrinsic, diagnostic or
   sampling switches in the first cell. Detector sampling recomputes its
   report unless `RECOMPUTE_DETECTOR_SAMPLING=False`.
+- To regenerate only [Fig. S7](paper_figures.md#reproducing-fig-s7), set
+  `RUN_THIRD_BODY=True` and `RUN_SCAN_PLOTS=False`. Keep the posterior
+  calculation enabled. All three plots use the two-level fiducial inputs.
 - To compute only the event limits, set `RUN_SCAN_PLOTS=False` and leave
   the optional calculations off. This requires no cloud grid.
 
@@ -155,4 +158,4 @@ PDF outputs are under `figures/rate_analysis`, `figures/gn_model`,
 `figures/cloud_evolution` and `figures/probabilities`. Transfer manuscript PDFs
 use `figures/<response directory>_<fingerprint>/transfer` with diagnostics in the sibling `transfers` directory.
 Notebook source and selected saved outputs are tracked, while generated figure
-files are ignored. See the [25-figure inventory](paper_figures.md) for exact names.
+files are ignored. See the [paper figure inventory](paper_figures.md) for exact names.

@@ -121,15 +121,15 @@
   },
   {
     "path": "docs/model.md",
-    "source_sha256": "89ba56a1ebe9b8a504c69ee95f8717e104567acbb1f4e176a5723229022f65f0"
+    "source_sha256": "b9bad95baaa2e02bd788b6587592e4a90ec3ec25a301def542a9f4da2d5b5105"
   },
   {
     "path": "docs/notebooks.md",
-    "source_sha256": "de5e92f2feb49106374b2727273b1b40de22d7c8b6d5f40d9bd996a1ac1aed0e"
+    "source_sha256": "8d4a9911c3ae697e66be352898b2420196d57bfe6a2fa855bb69ce79d076f113"
   },
   {
     "path": "docs/paper_figures.md",
-    "source_sha256": "0ea6e872e1d8687fbbbaba1260867053a3705bf1bb1a166b050218f262353d2d"
+    "source_sha256": "496c6bd7dd5c95ed2d1c65805761b5148c0b2fd76b9c05393988ef054bea5dbc"
   },
   {
     "path": "docs/title.svg",
@@ -165,7 +165,7 @@
   },
   {
     "path": "notebooks/rate_analysis.ipynb",
-    "source_sha256": "f72ffe7a6ad356cc48bf8d3e838d690b20af0080cf8f9d202d991567bf28b209"
+    "source_sha256": "972c67f57ab35931fe1a13bf6c9ceb3798d19e8a6d98b01a53649a488e76ebba"
   },
   {
     "path": "pyproject.toml",
@@ -332,6 +332,10 @@
     "source_sha256": "cc15f5b2edba353ce0164c1bb7595f654e974d67ab246cdf860f3536a0f0610c"
   },
   {
+    "path": "scripts/plot_third_body.py",
+    "source_sha256": "64636ca39234b0b56dc422c0926780beb31c3e54b275e6ec92642264711a27f7"
+  },
+  {
     "path": "scripts/qc_auger.py",
     "source_sha256": "558e209a78bdfaa35a5d1e55329e85c8d6298c2aebb571acfd448418517a3a12"
   },
@@ -366,6 +370,10 @@
   {
     "path": "scripts/style.py",
     "source_sha256": "b5d666dde889ca3569d11e4112e7694dfb4934763b96c3472af252a9028e4d09"
+  },
+  {
+    "path": "scripts/third_body.py",
+    "source_sha256": "1afe01a2e656ca67e9303976bee66758a34733d883c81d298b6536cd02b7b37d"
   },
   {
     "path": "tests/conftest.py",
@@ -569,11 +577,15 @@
   },
   {
     "path": "tests/test_repository_layout.py",
-    "source_sha256": "92dcd85903311a110c9959ac5b0ffa358902a35e33044b3c82abe4ea480e19e1"
+    "source_sha256": "9ebdbb1f745809ab8fb70972ecd4dec15c01ede24f119021e142235bff2aeea9"
   },
   {
     "path": "tests/test_run_detection_rate_task.py",
     "source_sha256": "263e6541e9a6c155c5b942c6204a967ba06660f2498bd9054a220956043caa45"
+  },
+  {
+    "path": "tests/test_third_body.py",
+    "source_sha256": "2ec7c6112f1f8d01737601cf93a05b26ef9f9a91659bdd75fcd90971a6908d75"
   },
   {
     "path": "tests/test_xi_rescale.py",

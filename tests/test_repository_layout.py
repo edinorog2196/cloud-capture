@@ -298,7 +298,9 @@ def test_manuscript_inventory_has_executable_notebook_producers():
     import re
     inventory = (PROJECT_ROOT / "docs/paper_figures.md").read_text()
     entries = re.findall(r"\| `([^`]+\.pdf)` \| `([^`]+\.ipynb)` \|", inventory)
-    assert len(entries) == 25
+    assert len(entries) == 27
+    assert ("third_body_veto_joint.pdf", "rate_analysis.ipynb") in entries
+    assert ("third_body_veto_all_selections.pdf", "rate_analysis.ipynb") in entries
     for filename, notebook in entries:
         cells = json.loads((PROJECT_ROOT / "notebooks" / notebook).read_text())["cells"]
         sources = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")

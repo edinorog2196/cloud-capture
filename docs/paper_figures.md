@@ -20,7 +20,7 @@ The table maps each manuscript PDF to its generating notebook and inputs.
    starting at 20 solar masses.
 4. In `rate_analysis.ipynb`, check `QC_PATH`, `RESPONSE_DIR` and `SUMMARY_DIR`
    in the first cell. Run All draws the two-level v2 scan panels and posterior bounds.
-   Enable `RUN_INTRINSIC` and `RUN_DIAGNOSTICS` for the local calculations.
+   Enable `RUN_THIRD_BODY` for Fig. S7. Other local calculations use `RUN_INTRINSIC` and `RUN_DIAGNOSTICS`.
    Diagnostics using sampled catalogs need raw runs as well as summaries.
 5. Exact manuscript-name rate exports are in the final section.
    The three exports use `PAPER_POSTERIOR_LEVEL = 0.90`. The separate R68 and R90
@@ -39,6 +39,28 @@ below `1/f = 1e-19 GeV^-1` repeats the last sampled row for display. The
 contours use two grid cells of Gaussian smoothing. Use the unsmoothed
 scan values for numerical comparisons.
 
+## Reproducing Fig. S7
+
+In [rate_analysis](../notebooks/rate_analysis.ipynb) set `RUN_THIRD_BODY = True` with
+the default two-level model, probability cut of 0.1 and `RUN_POSTERIOR_LIMITS = True`.
+Run the setup and posterior sections followed by **Third-body encounters after capture**.
+The [calculation](../scripts/third_body.py) uses the installed cloud grid, response
+kernels, O4 volume table, fiducial rate summary and event posteriors. It generates
+fresh draws locally. No raw cluster catalogs are required. The second cell calls
+the three [plotting functions](../scripts/plot_third_body.py) on the results held in
+memory and saves the PDFs under `FIGURE_DIR`.
+
+- **Top left** uses 200,000 draws per model. Each bin integrates the capture-speed
+  distribution and is weighted by the intrinsic merger rate. Its area below unity
+  measures the fraction with a shorter geometric encounter time than inspiral time.
+- **Top right** compares the joint rate on the same draws with and without removing
+  that fraction of each draw's weight. The lower panel gives the paired percentage
+  decrease. Both detector calculations use the O4 table at $e_0=0.99$.
+- **Bottom** compares the total, primary-mass, mass-ratio and joint selections
+  with the 64-point production scan. Both rate plots use 100,000 draws at 21 masses
+  and 500,000 at seven. The dashed lines use one-sided 90% GWTC-5 bounds.
+  See the [orbit and weighting conventions](model.md#post-capture-encounters).
+
 ## Manuscript files and producers
 
 | PDF basename | Notebook | Section / requirement |
@@ -51,7 +73,9 @@ scan values for numerical comparisons.
 | `calE_kernel_direct_vs_reference.pdf` | `plot_transfer_results.ipynb` | Paper figures; response bundles and enhancement kernels |
 | `dL_transfer_summary.pdf` | `plot_transfer_results.ipynb` | Paper figures; response bundles and enhancement kernels |
 | `eccentricity_summary.pdf` | `plot_transfer_results.ipynb` | Paper figures; response bundles and enhancement kernels |
-| `third_body_timescale_ratio_cloud_mu1e-13_f1e19.pdf` | `rate_analysis.ipynb` | Diagnostics; `RUN_DIAGNOSTICS` |
+| `third_body_timescale_ratio_cloud_mu1e-13_f1e19.pdf` | `rate_analysis.ipynb` | Fig. S7, top left, `RUN_THIRD_BODY` |
+| `third_body_veto_joint.pdf` | `rate_analysis.ipynb` | Fig. S7, top right, `RUN_THIRD_BODY` |
+| `third_body_veto_all_selections.pdf` | `rate_analysis.ipynb` | Fig. S7, bottom, `RUN_THIRD_BODY` |
 | `detection_rate_Mbhmax_100_summary_fixed_f_1e19.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
 | `LIGO_merger_rate_comparison.pdf` | `rate_analysis.ipynb` | Local calculations; `RUN_INTRINSIC` |
 | `lvk_exclusion_plane_spin_p0_03.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
@@ -81,6 +105,6 @@ scan values for numerical comparisons.
   at or above 0.1. The median fractional error covers only the sampled overlap
   and places no bound on individual inclinations or pericenters.
 
-The [repository tests](../README.md#tests) check that all 25 filenames occur
+The [repository tests](../README.md#tests) check that all 27 filenames occur
 in executable notebook cells. Verify the selected inputs and inspect the
 rendered panels, including axis ranges and posterior levels, before use.

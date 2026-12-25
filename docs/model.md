@@ -138,12 +138,41 @@ Default `invalid_cloud_state_policy="gw_only"` uses unevolved GW-only capture
 for uncovered evolution states. `cloud_response_q_policy="nearest"` uses the
 nearest available response boundary. Both are recorded in metadata; use `error`
 for strict coverage checks and inspect affected contributions before interpretation.
+
+Detection plots compare model predictions with posterior-derived rate bounds.
+Such crossings are conditional consistency tests, not a full posterior inference
+of the cloud-model parameters.
+
+### Post-capture encounters
+
 The geometric third-body diagnostic uses Rasskazov for both capture weights and
 perturber density. `bh_perturber_number_density` integrates the same initial-mass
 cusp with one zeta factor per perturber; xi is not a local-density multiplier.
 It remains a geometric cross-section proxy, without gravitational focusing,
 binary hardness, ordinary stars or separate cloud evolution of the perturbers.
 
-Detection plots compare model predictions with posterior-derived rate bounds.
-Such crossings are conditional consistency tests, not a full posterior inference
-of the cloud-model parameters.
+For [Fig. S7](paper_figures.md#reproducing-fig-s7), use $c=1$ and neglect angular
+momentum transfer. The incoming parabolic pericenter fixes the angular momentum.
+With the physical binding ceiling including the GW floor, the post-capture orbit is
+
+$$
+a=\frac{GM_{\rm tot}}{w_{\max}^2-w^2},\qquad
+1-e_0^2=\frac{2r_{\rm p,in}}{a},\qquad
+r_{\rm p,post}=\frac{2r_{\rm p,in}}{1+e_0}.
+$$
+
+The geometric estimate uses the initial binary size throughout,
+$\tau_3^{-1}=n_{\rm BH}\pi a^2 v_K$. The GW time integrates Peters evolution
+from the reconstructed orbit to the last stable orbit. At fixed draw, the
+ratio $\tau_3/\tau_{\rm GW}$ decreases with speed. Invert it for the speed
+corresponding to each histogram edge. Integrate $U_{12}(u)\,du/u$ above that
+speed and divide by the integral over the entire capture interval
+$10^{-7}<u<\min(2,w_{\max}/v_{\rm esc})$. The kinematic cap applies only to
+the integral. Replacing the binding ceiling by the cap would change the energy.
+
+For each detector selection use the same O4 volume at the incoming pericenter
+and fixed $e_0=0.99$ before and after the veto. With $p_i$ the conditional
+fraction below unity and $W_i$ the detector-weighted contribution, the paired
+rates are $\sum_i W_i/N$ and $\sum_i W_i(1-p_i)/N$. Both divide by the original
+draw count. The time comparison alone gives no disruption probability. It also
+omits the effects of flybys before capture.
