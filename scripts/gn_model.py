@@ -1,6 +1,6 @@
 """Intrinsic GW capture in galactic nuclei, with reproducible Sobol integration.
 
-The physical prescriptions follow ``fast_rates.py`` (the S9 notebook settings),
+The physical prescriptions follow ``fast_rates.py`` (the S11 notebook settings),
 but integrate the pericenter analytically and expose the normalization choices.
 No cloud model, detector selection, or cosmological volume enters this module.
 Rates are source-time rates in Gpc^-3 yr^-1.  No redshift evolution is assumed.

@@ -296,12 +296,17 @@ def test_cloud_grid_notebook_does_not_plot_a_stale_or_missing_table(tmp_path, mo
 def test_manuscript_inventory_has_executable_notebook_producers():
     """Check manuscript producers and the separate joint-rate diagnostic."""
     import re
+    from unittest.mock import Mock, patch
+
     inventory = (PROJECT_ROOT / "docs/paper_figures.md").read_text()
     entries = re.findall(r"\| `([^`]+\.pdf)` \| `([^`]+\.ipynb)` \|", inventory)
-    assert len(entries) == len({name for name, _ in entries}) == 27
+    assert len(entries) == len({name for name, _ in entries}) == 30
     diagnostic = ("third_body_veto_joint.pdf", "rate_analysis.ipynb")
     assert diagnostic not in entries
     assert ("third_body_veto_all_selections.pdf", "rate_analysis.ipynb") in entries
+    for name in ("pre_capture_flybys_joint_10rB.pdf", "pre_capture_flybys_joint_30rB.pdf",
+                 "pre_capture_depletion_joint_O4.pdf"):
+        assert (name, "rate_analysis.ipynb") in entries
     assert ("borderline_event_posteriors.pdf", "probabilities.ipynb") in entries
     entries.append(diagnostic)
     for notebook in {nb for _, nb in entries}:
@@ -310,9 +315,17 @@ def test_manuscript_inventory_has_executable_notebook_producers():
         for cell in cells:
             if cell["cell_type"] != "code":
                 continue
-            tree = ast.parse("".join(cell["source"]))
+            source = "".join(cell["source"])
+            tree = ast.parse(source)
             names = required.intersection(node.value for node in ast.walk(tree)
                                           if isinstance(node, ast.Constant))
+            if "plot_flyby_histograms(" in source:
+                # The histogram cell builds its filenames from the weighting and radius.
+                with patch("cloud_capture.plot_third_body.plot_flyby_histograms") as plot:
+                    exec(source, dict(RUN_FLYBYS=True, flyby_samples=[], FIGURE_DIR=Path("."),
+                                      display=Mock(), plt=Mock()))
+                saved = plot.return_value.savefig.call_args_list
+                names.update(required.intersection(call.args[0].name for call in saved))
             if not names:
                 continue
             images = sum(bool(out.get("data", {}).get("image/png")) for out in cell["outputs"])

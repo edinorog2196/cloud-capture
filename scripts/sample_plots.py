@@ -27,7 +27,7 @@ def seed_spin_histograms(seed):
     """Seed the calling thread for serial draws from sample_initial_spin.
 
     Numba's parallel rate workers can have different random states from the
-    thread that draws the spin samples for Fig. S14.
+    thread that draws the spin samples for Fig. S16.
     """
     np.random.seed(seed)
 

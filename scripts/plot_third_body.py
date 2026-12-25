@@ -1,4 +1,4 @@
-"""Plot the post-capture timescale distribution and paired O4 rate comparisons."""
+"""Plot pre-capture flybys, post-capture timescales and paired O4 rate comparisons."""
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -158,4 +158,124 @@ def plot_selection_veto(scan, limits, reference):
     fig.legend(handles=handles, loc='lower center', bbox_to_anchor=(.51, .007),
                ncol=4, fontsize=11.5, columnspacing=1.5, handlelength=1.7, handletextpad=.55)
     fig.suptitle(MODEL, y=.997, fontsize=16)
+    return fig
+
+
+@mpl.rc_context(_STYLE)
+def plot_flyby_histograms(samples, *, selection="intrinsic", radius=10.):
+    """Compare local waiting and growth times and predict post-onset counts."""
+    from .flyby import flyby_counts, flyby_summary
+
+    fig, axes = plt.subplots(len(samples), 2, figsize=(11.8, 3.05*len(samples)+.5),
+                             gridspec_kw={"width_ratios": (1.24, 1.)}, squeeze=False)
+    fig.subplots_adjust(wspace=.23, hspace=.19, top=1.-.80/fig.get_figheight(), bottom=.12)
+    label = ("Intrinsic mergers with a 211 cloud" if selection == "intrinsic"
+             else r"O4 detections with a 211 cloud, $q<0.3$, $M_1>50\,M_\odot$")
+    fig.suptitle(rf"{label} $\quad\vert\quad r_{{\rm p}} < {radius:g}\,r_{{\rm B}}$",
+                 y=.995, fontsize=17)
+    colors = ("#cf6818", "#07836d", "#265aab")
+    labels = (r"Cloud growth $t_{\rm SR}$", r"BH age $t_{\rm age}$",
+              r"Mean wait $t_{\rm flyby}$")
+    axes[0, 0].legend([Line2D([], [], lw=2.5, color=c) for c in colors], labels,
+                      loc="lower center", bbox_to_anchor=(.5, 1.01), ncol=3, borderaxespad=0.,
+                      handlelength=1.3, columnspacing=1.25, handletextpad=.45, fontsize=12.3)
+    axes[0, 1].set_title("Candidate flybys after cloud formation")
+    # The 30 r_B cut includes waiting times below 100 yr in the inner cusp.
+    bins = np.arange(1., 15.01, .25)
+    ymax = 0.
+    for row, (s, (ax, bars)) in enumerate(zip(samples, axes, strict=True)):
+        stats = flyby_summary(s, selection, radius)
+        weight = s[selection] / s[selection].sum()
+        rate, = s["rates"][s["radii"] == radius]
+        for t, color in zip((s["onset"], s["age"], 1./rate), colors, strict=True):
+            hist = np.histogram(np.log10(t), bins, weights=weight)[0]
+            if not np.isclose(hist.sum(), 1.):
+                raise ValueError("Extend the timescale histogram to cover all hosts")
+            density = hist/np.diff(bins)
+            ymax = max(ymax, density.max())
+            ax.stairs(density, bins, color=color, fill=True, alpha=.13)
+            ax.stairs(density, bins, color=color, lw=1.6)
+        mass = r"10^{-13}" if s["mu"] == 1.e-13 else r"5\times10^{-14}"
+        ax.text(.035, .92, r"$\mu = "+mass+r"\,\mathrm{eV}$", transform=ax.transAxes,
+                va="top", fontsize=14.5)
+        ax.set_xlim(bins[0], bins[-1])
+        ax.set_ylabel(r"Density [dex$^{-1}$]")
+        ax.xaxis.set_major_locator(MultipleLocator(2))
+        ax.xaxis.set_minor_locator(MultipleLocator(1))
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: rf"$10^{{{int(v)}}}$"))
+        _grid(ax)
+        prob = 100.*flyby_counts(s, selection, radius)
+        bars.bar(np.arange(len(prob)), prob, width=.75,
+                 color=["#adb7c4"] + [colors[-1]]*(len(prob)-1))
+        for i, pct in enumerate(prob):
+            bars.text(i, pct+1.7, rf"${pct:.1f}$", ha="center", va="bottom", fontsize=12.8)
+        bars.set_xticks(range(len(prob)), ["0", "1", "$2{-}4$", "$5{-}9$", "$10{-}99$", r"$\geq 100$"])
+        bars.set_ylim(0., 94.)
+        bars.yaxis.set_major_locator(MultipleLocator(20))
+        bars.set_ylabel(r"Probability [$\%$]")
+        bars.grid(False)
+        bars.text(.69, .91, "At least one flyby", ha="center", va="top",
+                  transform=bars.transAxes, fontsize=13.5)
+        for y, name, key in ((.77, "Since birth", "since_birth"),
+                             (.66, "During growth", "during_growth"),
+                             (.55, "After growth", "since_onset")):
+            bars.text(.445, y, name, transform=bars.transAxes, va="top", fontsize=12.5)
+            bars.text(.935, y, rf"${100*stats[key]:.2f}\%$", transform=bars.transAxes,
+                      va="top", ha="right", fontsize=12.5)
+        if row < len(samples)-1:
+            ax.tick_params(labelbottom=False)
+            bars.tick_params(labelbottom=False)
+    for ax in axes[:, 0]:
+        ax.set_ylim(0., 1.29*ymax)
+    axes[-1, 0].set_xlabel("Time [yr]")
+    axes[-1, 1].set_xlabel(r"Count in $t_{\rm age}-t_{\rm SR}$")
+    return fig
+
+
+@mpl.rc_context(_STYLE)
+def plot_flyby_depletion(scan):
+    """Compare the loss of 211 occupation with the reweighted joint detection rate."""
+    fig, (cloud, rate) = plt.subplots(1, 2, figsize=(11.8, 4.5), sharey=True)
+    fig.subplots_adjust(left=.19, right=.985, top=.77, bottom=.23, wspace=.12)
+    fig.suptitle(r"Earlier flybys  $\vert$  O4, "+JOINT+r",  $f=10^{19}\,\mathrm{GeV}$",
+                 y=.99, fontsize=16)
+    base = scan["fiducial"]
+    y = np.arange(len(base), dtype=float)[::-1]
+    labels = []
+    for row in base:
+        mass = r"10^{-13}" if row["mu"] == 1.e-13 else r"5\times10^{-14}"
+        labels.append(r"$"+mass+r"\,\mathrm{eV},\quad "+f"{row['radius']:g}"+r"r_{\rm B}$")
+    cloud.set_yticks(y, labels)
+    cloud.set_title("Loss from the original 211 state")
+    rate.set_title("Decrease in joint detection rate")
+    for ax in (cloud, rate):
+        ax.set_ylim(-.5, len(base)-.5)
+        ax.grid(axis="x", lw=.5, color="#dedede")
+        ax.axhline(1.5, color="#b8bdc4", lw=.8)
+        ax.set_xlim(left=0.)
+        ax.tick_params(axis="y", length=0, pad=8)
+    left = np.array([r["loss211"]*100 for r in base])
+    ion = np.array([r["ionized"]*100 for r in base])
+    cloud.barh(y, ion, height=.46, color="#2166a8", label="Ionization")
+    cloud.barh(y, left-ion, left=ion, height=.46, color="#8fc5df", label="Other bound states")
+    for i, value in zip(y, left, strict=True):
+        cloud.text(value+.07, i, f"{value:.2f}", ha="left", va="center", fontsize=12.)
+    cloud.set_xlim(0., max(left)*1.24)
+    for offset, key, color, marker, name in (
+            (.105, "fiducial", "#a62a32", "o", r"$P_{\rm tot}\leq 0.1$"),
+            (-.105, "strong", "#755397", "D", "Strong-passage test")):
+        r = scan[key]
+        values = np.array([v["depleted"]*100 for v in r])
+        errors = [v["depleted_se"]*100 for v in r]
+        rate.errorbar(values, y+offset, xerr=errors, fmt=marker, capsize=3.,
+                      color=color, ms=6., lw=1.35, label=name)
+        for i, value, error in zip(y, values, errors, strict=True):
+            rate.text(value+error+.10, i+offset, f"{value:.2f}",
+                      color=color, va="center", ha="left", fontsize=11.5)
+    rate.set_xlim(0., max(values)*1.25)
+    cloud.set_xlabel(r"Fraction of 211 occupation [$\%$]", fontsize=14)
+    rate.set_xlabel(r"Rate decrease [$\%$]", fontsize=14)
+    for ax in (cloud, rate):
+        ax.legend(loc="upper center", bbox_to_anchor=(.5, -.24), ncol=2,
+                  borderaxespad=0., columnspacing=1., handlelength=1.25, handletextpad=.5)
     return fig

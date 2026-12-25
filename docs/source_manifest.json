@@ -125,11 +125,11 @@
   },
   {
     "path": "docs/notebooks.md",
-    "source_sha256": "fee5ad42353d7a394fc73b883860db6745ab28825cfd63a4a61e36dafbe19078"
+    "source_sha256": "c2e23b3e88c4c7971331317c6cb78519abdf88cd67c2bd4f450c416706067796"
   },
   {
     "path": "docs/paper_figures.md",
-    "source_sha256": "b82c1b993b6ff632608beb419d79fb083672d0ca130901d195ac77adcfa7c547"
+    "source_sha256": "071bc5ffba72e8013137a915c14710e0a53ca3f00696b3efa4207ac13f93c30f"
   },
   {
     "path": "docs/title.svg",
@@ -149,7 +149,7 @@
   },
   {
     "path": "notebooks/GN_model.ipynb",
-    "source_sha256": "626bf95e5304ab617e62d76234c328211a7ff806ce5459f20b16861da5e8e706"
+    "source_sha256": "52ab6f8b2781123146f2987ec2903fa632af9f0c0c2518a9133336409fc4b64f"
   },
   {
     "path": "notebooks/cloud_evolution.ipynb",
@@ -165,7 +165,7 @@
   },
   {
     "path": "notebooks/rate_analysis.ipynb",
-    "source_sha256": "2bc55dd8c0f0223302eb9e5bcdf5f21ca3c9b276f5243e6627626ca0949c30d0"
+    "source_sha256": "85fc7413b269c3623aec33b44eacc9d960792fe6f4813397ef0bb2d8203d378b"
   },
   {
     "path": "pyproject.toml",
@@ -308,12 +308,20 @@
     "source_sha256": "ec536feccc9f9f121a358b3b3923601160202ebff7186c28ccf90c0f000ffa8e"
   },
   {
+    "path": "scripts/flyby.py",
+    "source_sha256": "aae8e99bf146107d395294110a2df6beeb4004dde58f6e46681dccd63ae28cc2"
+  },
+  {
+    "path": "scripts/flyby_depletion.py",
+    "source_sha256": "deb95359c96460cf6e9e6262ca42ee7d4525726a54ea844029ec32e69b7a9de3"
+  },
+  {
     "path": "scripts/generate_enhancement.py",
     "source_sha256": "bd3cfb7dc42a9376ae4af811e7f3503edac7e3dc3f13d56a8b373f28ffe79202"
   },
   {
     "path": "scripts/gn_model.py",
-    "source_sha256": "e20672a7073e999fe5a93b7b0dc5311ca9caac5fa68079c9d3dc9648030bcb20"
+    "source_sha256": "a8adf46722208a3cebc2b496119962254437d04831e113b545a7da3c757a7aee"
   },
   {
     "path": "scripts/gn_population.py",
@@ -333,7 +341,7 @@
   },
   {
     "path": "scripts/plot_third_body.py",
-    "source_sha256": "64636ca39234b0b56dc422c0926780beb31c3e54b275e6ec92642264711a27f7"
+    "source_sha256": "a1947d32040c59cd1a664fd624691d4cbb9654728d16354ee8db534582841b42"
   },
   {
     "path": "scripts/qc_auger.py",
@@ -365,7 +373,7 @@
   },
   {
     "path": "scripts/sample_plots.py",
-    "source_sha256": "cf3132d6b12e59b8f97df05f197e06389f6d6d361f9ecdaa8b0ce875f1454744"
+    "source_sha256": "0d8cbdbf5629a972cd4f37781254c388a6b38076de62b45442c106598ddebf0e"
   },
   {
     "path": "scripts/style.py",
@@ -373,7 +381,7 @@
   },
   {
     "path": "scripts/third_body.py",
-    "source_sha256": "1afe01a2e656ca67e9303976bee66758a34733d883c81d298b6536cd02b7b37d"
+    "source_sha256": "1adb8f1f5f15e2641c07eb59aa8dcf7b58d5b501fdeacea83b17835ee47bb700"
   },
   {
     "path": "tests/conftest.py",
@@ -512,6 +520,14 @@
     "source_sha256": "5b26db12937cdf60344403ab758ad6d706430ef67a6f213532d6b84d294f6338"
   },
   {
+    "path": "tests/test_flyby.py",
+    "source_sha256": "b0c746c40478e63cb21864d39842d9bd0772dca22b1d4b16f53aab6567e7cbf2"
+  },
+  {
+    "path": "tests/test_flyby_depletion.py",
+    "source_sha256": "3e6d1cae9bc2f08f84d529bfb4e726a4523e39e2fde0b8971f40a43561d60753"
+  },
+  {
     "path": "tests/test_gn_model.py",
     "source_sha256": "1e35dd86a411dbfb43ed915f40fa3a4f0b3b86a307b626f1979ad5d3d107f8a7"
   },
@@ -577,7 +593,7 @@
   },
   {
     "path": "tests/test_repository_layout.py",
-    "source_sha256": "5155290702787b561f75ebd1237fe2fd176cec12b9e14a2b313320d5dedd98d9"
+    "source_sha256": "b190d2bd92943f7b941cd72b0f8422952a44a01a5a200f1b860eee0969337838"
   },
   {
     "path": "tests/test_run_detection_rate_task.py",

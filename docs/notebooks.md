@@ -91,7 +91,7 @@ Each combination of production inputs and fiducial cut has its own output direct
   the saved scan or `None` for the uncut scan. The default is 0.1.
 - For a custom filename, edit the corresponding `SUMMARIES` entry before
   `summary_for` is created. The Thomas panel uses `radius_thomas`.
-- Set `RUN_INTRINSIC=True` for Figs. S9, S11 and S12. Fig. S14 uses the
+- Set `RUN_INTRINSIC=True` for Figs. S11, S13 and S14. Fig. S16 uses the
   serial spin sampler with a fixed seed and runs with the default scan plots.
   The remaining diagnostic and sampling switches are optional. Detector sampling
   recomputes its report unless `RECOMPUTE_DETECTOR_SAMPLING=False`.
@@ -99,6 +99,15 @@ Each combination of production inputs and fiducial cut has its own output direct
   `RUN_THIRD_BODY=True` and `RUN_SCAN_PLOTS=False`. Keep the posterior
   calculation enabled. The notebook shows the two parts of S7 and a separate
   joint-rate comparison with the fractional decrease.
+- For earlier BH flybys (Figs. S8 and S9), set `RUN_FLYBYS=True` and run the first three code cells
+  and the cells under “BH flybys before capture”. This needs the two-level
+  grid, Coulomb responses and O4 volume table. Set `RUN_SCAN_PLOTS=False` to
+  skip the packed summaries. The histograms compare times and candidate
+  passage counts at 10 and 30 Bohr radii. The table also checks 4 and 20.
+  The depletion section needs the matching encounter bundles in the same
+  response directory. It estimates the change to the joint O4 rate from
+  prior flybys with permanent 211 losses and possible 322 growth. Its
+  sensitivity tests leave the original rate summaries unchanged.
 - To compute only the event limits, set `RUN_SCAN_PLOTS=False` and leave
   the optional calculations off. This requires no cloud grid.
 
@@ -112,7 +121,7 @@ The final section draws the nine joint 90% robustness panels. The separate
 68% maximum-mass comparisons label their own cuts. Compare the
 additional `Mmax_*_q_0.3_R*.pdf` panels with the fiducial case to isolate
 the effect of maximum mass. R68/R90 sections keep explicit levels, and
-`PAPER_POSTERIOR_LEVEL = 0.90` sets the bounds in Figs. 2 and S8b. The PDFs
+`PAPER_POSTERIOR_LEVEL = 0.90` sets the bounds in Figs. 2 and S10b. The PDFs
 with `R90_joint` in their names always use the joint 90% bound.
 Missing posteriors are not replaced with integer-count bounds. Intrinsic merger
 comparisons use the **z=0** BBH-default and PixelPop population posteriors.
@@ -120,7 +129,7 @@ Inspect each calculation's xi and plot rescaling; see [model conventions](model.
 
 ### Intrinsic comparison catalogs
 
-The shared S11/S12 `ComparisonCatalogs` setup loads saved `catalog.npz`,
+The shared S13/S14 `ComparisonCatalogs` setup loads saved `catalog.npz`,
 `rates.npz`, and `metadata.json` from
 `data/output/rate_analysis/robustness/<RUN_NAME>/` for archived inputs. An input
 fingerprint subdirectory is added under `rate_analysis/` for rebuilt grids.

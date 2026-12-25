@@ -124,8 +124,8 @@ class _OrbitCDF:
         return np.minimum(p, 1.)
 
 
-def _draw(mu, n, batches, tab, qc, xi):
-    """Use a single seeded worker so the mass scan has reproducible common draws."""
+def _capture_draws(mu, n, batches, tab, qc, xi, extra_fields=()):
+    """Draw seeded captures for either side of the encounter, retaining requested fields."""
     threads = get_num_threads()
     try:
         set_num_threads(1)
@@ -145,9 +145,15 @@ def _draw(mu, n, batches, tab, qc, xi):
     valid = raw["valid"] & (raw["merger_weight"] > 0)
     keys = ("M1 Mtot q MSMBH rho_p0 r_over_rG wbar_max wbar_max_phys vmax "
             "merger_weight alpha_bh_density_1 alpha_bh_density_2 batch_id").split()
-    sample = {k: raw[k][valid] for k in keys}
+    sample = {k: raw[k][valid] for k in (*keys, *extra_fields)}
     np.testing.assert_allclose(sample["merger_weight"].sum()/n, estimate.mean.rate_merger,
                                rtol=2.e-12, atol=0.)
+    return sample
+
+
+def _draw(mu, n, batches, tab, qc, xi):
+    """Attach the local perturber density for the post-capture diagnostic."""
+    sample = _capture_draws(mu, n, batches, tab, qc, xi)
     sample["bh_density"] = rates.bh_perturber_number_density(
         sample["r_over_rG"], sample["MSMBH"], n_mass=129, **_POPULATION)
     return sample
