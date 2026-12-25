@@ -20,6 +20,18 @@ def _draw(selector, count=30_000, lo=0.0, hi=0.998, mean=0.7, sigma=0.5):
     )
 
 
+def test_serial_spin_histograms_are_repeatable():
+    from sample_plots import seed_spin_histograms
+
+    selectors = (fast_rates.SPIN_DISTRIBUTION_UNIFORM, fast_rates.SPIN_DISTRIBUTION_GWTC5,
+                 fast_rates.SPIN_DISTRIBUTION_GAUSSIAN)
+    seed_spin_histograms(12345)
+    expected = [_draw(selector, count=64, sigma=.15) for selector in selectors]
+    seed_spin_histograms(12345)
+    actual = [_draw(selector, count=64, sigma=.15) for selector in selectors]
+    np.testing.assert_array_equal(actual, expected)
+
+
 def test_gwtc5_table_is_normalized_and_has_monotone_cdf():
     assert fast_rates.GWTC5_SPIN_GRID[0] == 0.0
     assert fast_rates.GWTC5_SPIN_GRID[-1] == 0.998

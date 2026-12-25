@@ -57,9 +57,10 @@ accepts the release digest for those original scans only when the summary
 also matches its [individual checksum](../data/production/rates.sha256).
 New calculations record the digest of the file they read.
 
-The optional `cloud-capture-figures-qcl2cv2.zip` contains the 25 PDFs listed in
-[the figure guide](paper_figures.md) and 16 additional scan plots. Extract
-it in a separate directory to compare against a fresh notebook run.
+The optional `cloud-capture-figures-qcl2cv2.zip` contains the 25 original manuscript
+PDFs and 16 additional scan plots. Extract it in a separate directory for
+comparison. For the current figure names and selections, rerun the notebooks
+listed in the [figure guide](paper_figures.md).
 
 ## Install and verify
 

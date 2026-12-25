@@ -1,37 +1,40 @@
 # Paper figure inventory and rerun guide
 
-The table maps each manuscript PDF to its generating notebook and inputs.
+The Letter and supplement use 27 PDF files from four notebooks. The [table](#manuscript-files-and-producers) lists them in manuscript order.
 
 ## Workflow
 
 1. Follow [installation](../README.md#install) and [data setup](data.md).
    Select the [production inputs](notebooks.md#rerun-with-rebuilt-tables)
    for the two-level model.
-2. Run `plot_transfer_results.ipynb` for the four manuscript transfer PDFs;
-   these use saved response data, not a rate scan or cloud ODE solve.
+2. Run `plot_transfer_results.ipynb` for Figs. S3–S6 using the saved responses.
 3. In `cloud_evolution.ipynb`, run the first two cells under **Plot a downloaded
-   cloud table**. Verify the selected grid and the PDF path printed with
+   cloud table** for Fig. S2. Verify the selected grid and the PDF path printed with
    `SAVE_TABLE_PLOTS=True`. `GRID_MU_EV=1e-13` selects the approximate
    common-mu time rescaling with the original 5 solar mass seeds.
    `GRID_MU_EV=None` plots native ages. For the manuscript use
    `TABLE_MODEL='legacy'`, `GRID_NSAMPLES=6` and `DOMINANT_MODE_ONLY=True`
    with the released grid. Solid and dashed segments show 211 and 322
-   dominance, respectively. The final section integrates four trajectories
-   starting at 20 solar masses.
-4. In `rate_analysis.ipynb`, check `QC_PATH`, `RESPONSE_DIR` and `SUMMARY_DIR`
-   in the first cell. Run All draws the two-level v2 scan panels and posterior bounds.
-   Enable `RUN_THIRD_BODY` for Fig. S7. Other local calculations use `RUN_INTRINSIC` and `RUN_DIAGNOSTICS`.
-   Diagnostics using sampled catalogs need raw runs as well as summaries.
-5. Exact manuscript-name rate exports are in the final section.
-   The three exports use `PAPER_POSTERIOR_LEVEL = 0.90`. The separate R68 and R90
-   exports retain their labeled levels. The notebook computes the multiplier as target xi divided by saved xi.
-   For the standard suite this is 7.5 / 3 = 2.5.
+   dominance, respectively. Run **Paper two-level evolution** for Fig. S1,
+   which integrates four trajectories starting at 20 solar masses.
+4. Run [probabilities](../notebooks/probabilities.ipynb) with the compact event
+   posteriors for Fig. S8a. The three rows show the mass ratio, source-frame
+   primary mass and both cuts applied to the same posterior samples.
+5. In [rate_analysis](../notebooks/rate_analysis.ipynb), check `QC_PATH`,
+   `RESPONSE_DIR` and `SUMMARY_DIR`. Run All with the defaults to draw Figs. 1,
+   2, S8b, S10 and S13–S17. Enable `RUN_THIRD_BODY` for S7 and `RUN_INTRINSIC`
+   for S9, S11 and S12. Leave `RUN_DIAGNOSTICS` off. These figures require
+   no raw cluster catalogs.
+
+The [14 packed rate summaries](data.md#conservative-two-level-rate-summaries)
+supply the detection scans. A scan point uses one million draws in 20 batches.
+The notebook rescales model rates by the target $\xi$ divided by the value
+in each summary, $7.5/3=2.5$ for the reference inputs. Use the default
+one-sided 90% upper bounds. The joint exclusions use $q<0.3$ and
+$M_1>50\,M_\odot$ together. The separate 68% plots are additional comparisons.
 
 Paper PDFs go to `figures/<response directory>_<fingerprint>/transfer`,
-`figures/cloud_evolution` and the selected subdirectory of `figures/rate_analysis`.
-The [reference rate archive](data.md#conservative-two-level-rate-summaries)
-supplies all 12 packed-scan panels in this inventory. It uses two-level v2.
-The cloud panel uses the same two-level grid directly.
+`figures/cloud_evolution`, `figures/probabilities` and the selected subdirectory of `figures/rate_analysis`.
 See [notebook controls](notebooks.md) and [model caveats](model.md).
 
 The rate scan ends at `f = 1e19 GeV`. On exclusion plots, the region
@@ -47,51 +50,53 @@ Run the setup and posterior sections followed by **Third-body encounters after c
 The [calculation](../scripts/third_body.py) uses the installed cloud grid, response
 kernels, O4 volume table, fiducial rate summary and event posteriors. It generates
 fresh draws locally. No raw cluster catalogs are required. The second cell calls
-the three [plotting functions](../scripts/plot_third_body.py) on the results held in
+[plotting functions](../scripts/plot_third_body.py) on the results held in
 memory and saves the PDFs under `FIGURE_DIR`.
 
-- **Top left** uses 200,000 draws per model. Each bin integrates the capture-speed
-  distribution and is weighted by the intrinsic merger rate. Its area below unity
+- **Top** uses 200,000 draws per model. Each bin integrates the capture-speed
+  distribution and is weighted by the intrinsic merger rate. The area below unity
   measures the fraction with a shorter geometric encounter time than inspiral time.
-- **Top right** compares the joint rate on the same draws with and without removing
-  that fraction of each draw's weight. The lower panel gives the paired percentage
-  decrease. Both detector calculations use the O4 table at $e_0=0.99$.
 - **Bottom** compares the total, primary-mass, mass-ratio and joint selections
-  with the 64-point production scan. Both rate plots use 100,000 draws at 21 masses
-  and 500,000 at seven. The dashed lines use one-sided 90% GWTC-5 bounds.
-  See the [orbit and weighting conventions](model.md#post-capture-encounters).
+  with and without the third-body veto. Each pair uses the same draws and the
+  O4 volume at $e_0=0.99$. The scan uses 100,000 draws at 21 masses and
+  500,000 at seven. The gray curves show the full 64-point production scan
+  and dashed lines show the one-sided 90% GWTC-5 bounds.
+
+The notebook also displays and saves `third_body_veto_joint.pdf` separately.
+It shows the joint rate and its fractional decrease on the same draws.
+See the [orbit and weighting conventions](model.md#post-capture-encounters).
 
 ## Manuscript files and producers
 
-| PDF basename | Notebook | Section / requirement |
-|---|---|---|
-| `lvk_exclusion_plane_summary_q_0.3.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `wmax_enhancement_combined.pdf` | `plot_transfer_results.ipynb` | Paper figures; response bundles and enhancement kernels |
-| `detection_rate_Mbhmax_100_beta_1_fixed_f_1e19.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `two_level_SR_self_interaction.pdf` | `cloud_evolution.ipynb` | Conservative two-level v2 solver |
-| `self-interaction_full_grid_qc.pdf` | `cloud_evolution.ipynb` | Two-level v2 grid, dominant 211 or 322 at μ = 10⁻¹³ eV |
-| `calE_kernel_direct_vs_reference.pdf` | `plot_transfer_results.ipynb` | Paper figures; response bundles and enhancement kernels |
-| `dL_transfer_summary.pdf` | `plot_transfer_results.ipynb` | Paper figures; response bundles and enhancement kernels |
-| `eccentricity_summary.pdf` | `plot_transfer_results.ipynb` | Paper figures; response bundles and enhancement kernels |
-| `third_body_timescale_ratio_cloud_mu1e-13_f1e19.pdf` | `rate_analysis.ipynb` | Fig. S7, top left, `RUN_THIRD_BODY` |
-| `third_body_veto_joint.pdf` | `rate_analysis.ipynb` | Fig. S7, top right, `RUN_THIRD_BODY` |
-| `third_body_veto_all_selections.pdf` | `rate_analysis.ipynb` | Fig. S7, bottom, `RUN_THIRD_BODY` |
-| `detection_rate_Mbhmax_100_summary_fixed_f_1e19.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `LIGO_merger_rate_comparison.pdf` | `rate_analysis.ipynb` | Local calculations; `RUN_INTRINSIC` |
-| `lvk_exclusion_plane_spin_p0_03.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `lvk_exclusion_plane_spin_p0_07.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `p0_panel_comparison_GW_only.pdf` | `rate_analysis.ipynb` | Local calculations; `RUN_INTRINSIC` |
-| `p0_panel_comparison.pdf` | `rate_analysis.ipynb` | Local calculations; `RUN_INTRINSIC` |
-| `rinfl_panel_comparison_GW_only.pdf` | `rate_analysis.ipynb` | Local calculations; `RUN_INTRINSIC` |
-| `rinfl_panel_comparison.pdf` | `rate_analysis.ipynb` | Local calculations; `RUN_INTRINSIC` |
-| `lvk_exclusion_plane_spin_Mmax_80.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `spin_distribution_comparison.pdf` | `rate_analysis.ipynb` | Diagnostics; `RUN_DIAGNOSTICS` |
-| `lvk_exclusion_plane_spin_GWTC5.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `lvk_exclusion_plane_spin_gaussian.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `lvk_exclusion_plane_spin_logtBH_6_10.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `lvk_exclusion_plane_spin_non_perturbative.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `lvk_exclusion_plane_spin_plow_0.2.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
-| `lvk_exclusion_plane_spin_plow_0.05.pdf` | `rate_analysis.ipynb` | Packed scan summaries |
+| Figure | PDF basename | Notebook | Inputs or section |
+|---|---|---|---|
+| 1 | `lvk_exclusion_plane_summary_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Fiducial joint exclusion, 90% |
+| 2 | `detection_rate_comparison.pdf` | `rate_analysis.ipynb` | Fiducial detection rates |
+| S1 | `two_level_SR_self_interaction.pdf` | `cloud_evolution.ipynb` | Four two-level evolutions |
+| S2 | `self-interaction_full_grid_qc.pdf` | `cloud_evolution.ipynb` | Two-level grid at μ = 10⁻¹³ eV |
+| S3 | `calE_kernel_direct_vs_reference.pdf` | `plot_transfer_results.ipynb` | Energy kernels |
+| S4 | `dL_transfer_summary.pdf` | `plot_transfer_results.ipynb` | Angular momentum transfer |
+| S5 | `eccentricity_summary.pdf` | `plot_transfer_results.ipynb` | Capture eccentricity |
+| S6 | `wmax_enhancement_combined.pdf` | `plot_transfer_results.ipynb` | Capture speeds and enhancement |
+| S7 | `third_body_timescale_ratio_cloud_mu1e-13_f1e19.pdf` | `rate_analysis.ipynb` | Top, `RUN_THIRD_BODY` |
+| S7 | `third_body_veto_all_selections.pdf` | `rate_analysis.ipynb` | Bottom, `RUN_THIRD_BODY` |
+| S8a | `borderline_event_posteriors.pdf` | `probabilities.ipynb` | Paired GWTC-5 event posteriors |
+| S8b | `detection_rate_comparison_beta_0p5_1p5_two_f.pdf` | `rate_analysis.ipynb` | β = 0.5 and 1.5 at two values of f |
+| S9 | `LIGO_merger_rate_comparison.pdf` | `rate_analysis.ipynb` | `RUN_INTRINSIC`, 200,000 draws per model and z = 0 population posteriors |
+| S10 | `lvk_exclusion_plane_spin_p0_03_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Joint exclusions, segregation |
+| S10 | `lvk_exclusion_plane_spin_p0_07_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Joint exclusions, segregation |
+| S11 | `p0_panel_comparison_GW_only.pdf` | `rate_analysis.ipynb` | `RUN_INTRINSIC`, segregation, GW only |
+| S11 | `p0_panel_comparison.pdf` | `rate_analysis.ipynb` | `RUN_INTRINSIC`, segregation, SC enhanced |
+| S12 | `rinfl_panel_comparison_GW_only.pdf` | `rate_analysis.ipynb` | `RUN_INTRINSIC`, influence radius, GW only |
+| S12 | `rinfl_panel_comparison.pdf` | `rate_analysis.ipynb` | `RUN_INTRINSIC`, influence radius, SC enhanced |
+| S13 | `lvk_exclusion_plane_spin_Mmax_80_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Joint exclusion, maximum mass 80 M☉ |
+| S14 | `spin_distribution_comparison.pdf` | `rate_analysis.ipynb` | Initial spins, 100,000 draws per distribution |
+| S15 | `lvk_exclusion_plane_spin_GWTC5_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Joint exclusions, spin distribution |
+| S15 | `lvk_exclusion_plane_spin_gaussian_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Joint exclusions, spin distribution |
+| S16 | `lvk_exclusion_plane_spin_logtBH_6_10_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Joint exclusion, age distribution |
+| S17 | `lvk_exclusion_plane_spin_non_perturbative_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Joint exclusions, perturbativity cut |
+| S17 | `lvk_exclusion_plane_spin_plow_0.2_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Joint exclusions, perturbativity cut |
+| S17 | `lvk_exclusion_plane_spin_plow_0.05_M1_gt50_R90_joint.pdf` | `rate_analysis.ipynb` | Joint exclusions, perturbativity cut |
 
 ## Reading the transfer plots
 
@@ -106,5 +111,4 @@ memory and saves the PDFs under `FIGURE_DIR`.
   and places no bound on individual inclinations or pericenters.
 
 The [repository tests](../README.md#tests) check that all 27 filenames occur
-in executable notebook cells. Verify the selected inputs and inspect the
-rendered panels, including axis ranges and posterior levels, before use.
+in code cells with saved plots. They also check the separate joint-rate plot.

@@ -151,6 +151,19 @@ def test_posterior_masks_and_print_do_not_invoke_integer_poisson(data, limits):
     result.figure.canvas.draw()
 
 
+def test_legend_tracks_contours_after_smoothing(data, limits):
+    # One isolated excluded point draws a boundary only before smoothing.
+    data['beta=1'][FIELD][:] = 0.
+    data['beta=1'][FIELD][1, 1] = 20.
+    for sigma, expected in ((0., True), (2., False)):
+        result = plot_lvk_exclusion_plane_summary_posterior(
+            data, posterior_limits=limits, smooth_sigma=sigma, **plot_options())
+        summary = result.exclusions['beta=1'][FIELD]
+        assert summary['beta'] == 1.
+        assert summary['excluded_conservative'].sum() == 1
+        assert summary['has_contour'] is expected
+
+
 def test_same_threshold_preserves_legacy_contour_geometry_and_style(data, limits):
     # Both paths must produce identical geometry when their supplied limits agree.
     legacy = dict(count=0, tobs_yr=1., rate_yr=4., poisson_confidence_level=.9,

@@ -294,17 +294,31 @@ def test_cloud_grid_notebook_does_not_plot_a_stale_or_missing_table(tmp_path, mo
 
 
 def test_manuscript_inventory_has_executable_notebook_producers():
-    """Every inventoried manuscript filename must occur in code, not just prose."""
+    """Check manuscript producers and the separate joint-rate diagnostic."""
     import re
     inventory = (PROJECT_ROOT / "docs/paper_figures.md").read_text()
     entries = re.findall(r"\| `([^`]+\.pdf)` \| `([^`]+\.ipynb)` \|", inventory)
-    assert len(entries) == 27
-    assert ("third_body_veto_joint.pdf", "rate_analysis.ipynb") in entries
+    assert len(entries) == len({name for name, _ in entries}) == 27
+    diagnostic = ("third_body_veto_joint.pdf", "rate_analysis.ipynb")
+    assert diagnostic not in entries
     assert ("third_body_veto_all_selections.pdf", "rate_analysis.ipynb") in entries
-    for filename, notebook in entries:
+    assert ("borderline_event_posteriors.pdf", "probabilities.ipynb") in entries
+    entries.append(diagnostic)
+    for notebook in {nb for _, nb in entries}:
+        required = {name for name, nb in entries if nb == notebook}
         cells = json.loads((PROJECT_ROOT / "notebooks" / notebook).read_text())["cells"]
-        sources = "\n".join("".join(c["source"]) for c in cells if c["cell_type"] == "code")
-        assert filename in sources, (filename, notebook)
+        for cell in cells:
+            if cell["cell_type"] != "code":
+                continue
+            tree = ast.parse("".join(cell["source"]))
+            names = required.intersection(node.value for node in ast.walk(tree)
+                                          if isinstance(node, ast.Constant))
+            if not names:
+                continue
+            images = sum(bool(out.get("data", {}).get("image/png")) for out in cell["outputs"])
+            assert images >= len(names), (notebook, names)
+            required -= names
+        assert not required, (notebook, required)
 
 
 def test_gn_notebook_creates_figure_directory(tmp_path, monkeypatch):

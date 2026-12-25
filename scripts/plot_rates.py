@@ -2505,6 +2505,10 @@ def plot_lvk_exclusion_plane_summary(
                         lvk_row,
                         poisson_confidence_level=requested_level,
                     )
+                    # A nonempty excluded mask need not survive smoothing.
+                    # Report the line actually drawn so legends can distinguish it.
+                    summary["beta"] = case_beta
+                    summary["has_contour"] = False
                     case_exclusions[
                         _confidence_result_key(
                             result_key,
@@ -2611,6 +2615,7 @@ def plot_lvk_exclusion_plane_summary(
                             and np.nanmin(finite_plotted_draw) < 0.5
                             and np.nanmax(finite_plotted_draw) > 0.5
                         ):
+                            summary["has_contour"] = True
                             ax.contour(
                                 x_draw,
                                 y_draw_plot,

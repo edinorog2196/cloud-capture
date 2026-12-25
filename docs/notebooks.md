@@ -91,12 +91,14 @@ Each combination of production inputs and fiducial cut has its own output direct
   the saved scan or `None` for the uncut scan. The default is 0.1.
 - For a custom filename, edit the corresponding `SUMMARIES` entry before
   `summary_for` is created. The Thomas panel uses `radius_thomas`.
-- For local calculations, enable the relevant intrinsic, diagnostic or
-  sampling switches in the first cell. Detector sampling recomputes its
-  report unless `RECOMPUTE_DETECTOR_SAMPLING=False`.
+- Set `RUN_INTRINSIC=True` for Figs. S9, S11 and S12. Fig. S14 uses the
+  serial spin sampler with a fixed seed and runs with the default scan plots.
+  The remaining diagnostic and sampling switches are optional. Detector sampling
+  recomputes its report unless `RECOMPUTE_DETECTOR_SAMPLING=False`.
 - To regenerate only [Fig. S7](paper_figures.md#reproducing-fig-s7), set
   `RUN_THIRD_BODY=True` and `RUN_SCAN_PLOTS=False`. Keep the posterior
-  calculation enabled. All three plots use the two-level fiducial inputs.
+  calculation enabled. The notebook shows the two parts of S7 and a separate
+  joint-rate comparison with the fractional decrease.
 - To compute only the event limits, set `RUN_SCAN_PLOTS=False` and leave
   the optional calculations off. This requires no cloud grid.
 
@@ -106,10 +108,12 @@ share the same posterior limits and confidence level.
 
 Detection bounds use the event-posterior count/Gamma mixture.
 `ROBUSTNESS_POSTERIOR_LEVEL` controls the matched mass-ratio comparisons.
-The two fixed 68% maximum-mass panels label their own cuts. Compare the
+The final section draws the nine joint 90% robustness panels. The separate
+68% maximum-mass comparisons label their own cuts. Compare the
 additional `Mmax_*_q_0.3_R*.pdf` panels with the fiducial case to isolate
 the effect of maximum mass. R68/R90 sections keep explicit levels, and
-`PAPER_POSTERIOR_LEVEL = 0.90` sets the three manuscript exports to 90%.
+`PAPER_POSTERIOR_LEVEL = 0.90` sets the bounds in Figs. 2 and S8b. The PDFs
+with `R90_joint` in their names always use the joint 90% bound.
 Missing posteriors are not replaced with integer-count bounds. Intrinsic merger
 comparisons use the **z=0** BBH-default and PixelPop population posteriors.
 Inspect each calculation's xi and plot rescaling; see [model conventions](model.md).

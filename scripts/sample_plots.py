@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from numba import njit
 from matplotlib.ticker import (
     LogFormatterMathtext, LogFormatterSciNotation, LogLocator, MaxNLocator,
     NullFormatter, ScalarFormatter,
@@ -19,6 +20,16 @@ if __package__:
     from .style import PowerTen, format_value_error
 else:
     from style import PowerTen, format_value_error
+
+
+@njit
+def seed_spin_histograms(seed):
+    """Seed the calling thread for serial draws from sample_initial_spin.
+
+    Numba's parallel rate workers can have different random states from the
+    thread that draws the spin samples for Fig. S14.
+    """
+    np.random.seed(seed)
 
 
 SAMPLE_LABELS = {

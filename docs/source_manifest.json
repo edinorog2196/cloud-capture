@@ -117,7 +117,7 @@
   },
   {
     "path": "docs/data.md",
-    "source_sha256": "5c5b0dced46977c4e9ca64a4fc0272536d319d9e1e1c9fbe0c0f20eceefd70a7"
+    "source_sha256": "c988982cc6e5d30b7ef0b4a38cefb98d6f60041106319c7a2cb811061195e538"
   },
   {
     "path": "docs/model.md",
@@ -125,11 +125,11 @@
   },
   {
     "path": "docs/notebooks.md",
-    "source_sha256": "8d4a9911c3ae697e66be352898b2420196d57bfe6a2fa855bb69ce79d076f113"
+    "source_sha256": "fee5ad42353d7a394fc73b883860db6745ab28825cfd63a4a61e36dafbe19078"
   },
   {
     "path": "docs/paper_figures.md",
-    "source_sha256": "496c6bd7dd5c95ed2d1c65805761b5148c0b2fd76b9c05393988ef054bea5dbc"
+    "source_sha256": "b82c1b993b6ff632608beb419d79fb083672d0ca130901d195ac77adcfa7c547"
   },
   {
     "path": "docs/title.svg",
@@ -161,11 +161,11 @@
   },
   {
     "path": "notebooks/probabilities.ipynb",
-    "source_sha256": "8fe75f50647ae22b14a020ede034609a735d8208eb66a7d69f9c4b5a705a0946"
+    "source_sha256": "9cb69f0827c585813684dfac877f8856dc35c9462f15571506ab31e04bc33d1a"
   },
   {
     "path": "notebooks/rate_analysis.ipynb",
-    "source_sha256": "972c67f57ab35931fe1a13bf6c9ceb3798d19e8a6d98b01a53649a488e76ebba"
+    "source_sha256": "2bc55dd8c0f0223302eb9e5bcdf5f21ca3c9b276f5243e6627626ca0949c30d0"
   },
   {
     "path": "pyproject.toml",
@@ -329,7 +329,7 @@
   },
   {
     "path": "scripts/plot_rates.py",
-    "source_sha256": "cc15f5b2edba353ce0164c1bb7595f654e974d67ab246cdf860f3536a0f0610c"
+    "source_sha256": "023a9a309ce16106c4176c66dbb7637222b2b56682797b661b26c2add1123679"
   },
   {
     "path": "scripts/plot_third_body.py",
@@ -365,7 +365,7 @@
   },
   {
     "path": "scripts/sample_plots.py",
-    "source_sha256": "4beef768557c51b9d1ec0c47d3ca499998ca191fd1bf72f555a11ae384c7f73a"
+    "source_sha256": "cf3132d6b12e59b8f97df05f197e06389f6d6d361f9ecdaa8b0ce875f1454744"
   },
   {
     "path": "scripts/style.py",
@@ -505,7 +505,7 @@
   },
   {
     "path": "tests/test_fast_rates_spin.py",
-    "source_sha256": "b2b0bf8aae1064548c69464bfd8500c18b754c4060dcb0ceb519b4858ba192d1"
+    "source_sha256": "087bb0142df52c5c4e37ad16ecee3acc41cd99e50e1a1ff1a32fb2798f19ad14"
   },
   {
     "path": "tests/test_finite_f_foster.py",
@@ -561,7 +561,7 @@
   },
   {
     "path": "tests/test_plot_rates_posterior.py",
-    "source_sha256": "4c9cde348508f3813ae26410e951ccc7abe42fc9d27dd50aaadb4801cc50f55d"
+    "source_sha256": "4c9bf1825c00d3e2ed205dd31c8a6790718c66af903ec06a2b32ae4bcb2f30af"
   },
   {
     "path": "tests/test_qc_auger.py",
@@ -577,7 +577,7 @@
   },
   {
     "path": "tests/test_repository_layout.py",
-    "source_sha256": "9ebdbb1f745809ab8fb70972ecd4dec15c01ede24f119021e142235bff2aeea9"
+    "source_sha256": "5155290702787b561f75ebd1237fe2fd176cec12b9e14a2b313320d5dedd98d9"
   },
   {
     "path": "tests/test_run_detection_rate_task.py",
